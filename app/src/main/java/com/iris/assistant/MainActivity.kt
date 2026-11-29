@@ -16,7 +16,7 @@ class MainActivity : Activity() {
         label("IRIS • Conversation supervisor")
         label("Last session: " + getSharedPreferences("iris_status", MODE_PRIVATE).getString("last_status", "Not started"))
         label("Enable accessibility, open your chosen ChatGPT conversation, then start a bounded session. Keep the phone unlocked. Iris stops on uncertain controls or limits.")
-        val prompt = EditText(this).apply { setText("Continue the remaining implementation. Stop and report when complete or blocked."); hint = "Continuation prompt" }
+        val prompt = EditText(this).apply { setText("Continue the remaining implementation. Report completion or blockers. End your response with IRIS_DONE if complete, or IRIS_BLOCKED if you cannot proceed."); hint = "Continuation prompt" }
         layout.addView(prompt, ViewGroup.LayoutParams(-1,-2))
         val count = EditText(this).apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText("10"); hint = "Maximum submissions" }
         label("Maximum submissions (1–30)")
