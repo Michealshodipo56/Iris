@@ -124,6 +124,21 @@ class IrisService : AccessibilityService() {
         return out
     }
     private fun label(n: Node) = (n.contentDescription ?: n.text ?: "").toString().trim().lowercase()
+    private fun sendControl(nodes: List<Node>): Node? {
+        val labeled = nodes.singleOrNull { it.isVisibleToUser && it.isEnabled && label(it) in setOf("send","send message","send prompt") } ?: return null
+        var candidate: Node? = labeled
+        val labelBounds = android.graphics.Rect().also { labeled.getBoundsInScreen(it) }
+        repeat(6) {
+            val n = candidate ?: return null
+            val bounds = android.graphics.Rect().also { n.getBoundsInScreen(it) }
+            if (!n.isVisibleToUser || !n.isEnabled || !bounds.contains(labelBounds)) return null
+            if (n.isClickable && n.actionList.any { it.id == Node.ACTION_CLICK }) {
+                return n.takeIf { bounds.width() <= labelBounds.width() * 3 && bounds.height() <= labelBounds.height() * 3 }
+            }
+            candidate = n.parent
+        }
+        return null
+    }
     private fun inspect() {
         val now = SystemClock.elapsedRealtime()
         if (now >= deadline || policy.exhausted()) { stop("Session limit reached"); return }
@@ -160,7 +175,7 @@ class IrisService : AccessibilityService() {
             if (titleOf(fresh) != sessionTitle) { stop("Conversation identity changed"); return@postDelayed }
             if (fresh.any { it.isVisibleToUser && label(it) in setOf("stop generating", "stop response", "stop streaming", "stop") }) { stop("Generation started before send"); return@postDelayed }
             val draft = fresh.singleOrNull { it.isEditable && !it.isPassword && it.isVisibleToUser }
-            val send = fresh.singleOrNull { it.isVisibleToUser && it.isEnabled && it.isClickable && label(it) in setOf("send","send message","send prompt") }
+            val send = sendControl(fresh)
             if (draft?.text?.toString() != prompt || send == null || !send.performAction(Node.ACTION_CLICK)) { stop("Send control uncertain; review draft"); return@postDelayed }
             policy.record(SystemClock.elapsedRealtime(),fingerprint)
             pendingFingerprint = fingerprint
