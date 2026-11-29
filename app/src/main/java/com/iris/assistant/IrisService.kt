@@ -59,7 +59,9 @@ class IrisService : AccessibilityService() {
                     val id = n.viewIdResourceName?.takeIf { it.matches(Regex("[a-zA-Z0-9_./:]+")) } ?: "-"
                     val role = n.className?.toString()?.substringAfterLast('.') ?: "-"
                     val known = label(n).takeIf { it in setOf("send", "send message", "send prompt", "stop", "stop generating", "stop response", "stop streaming") } ?: "-"
-                    "id=$id role=$role editable=${n.isEditable} clickable=${n.isClickable} enabled=${n.isEnabled} control=$known"
+                    val bounds = android.graphics.Rect().also { n.getBoundsInScreen(it) }
+                    val actions = n.actionList.joinToString(",") { it.id.toString() }
+                    "id=$id role=$role editable=${n.isEditable} clickable=${n.isClickable} enabled=${n.isEnabled} control=$known bounds=$bounds actions=$actions textPresent=${!n.text.isNullOrBlank()} descriptionPresent=${!n.contentDescription.isNullOrBlank()}"
                 }
                 prefs.edit().putString("diagnostics", report).apply()
                 stop("Control report saved locally")
