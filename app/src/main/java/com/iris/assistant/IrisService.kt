@@ -19,6 +19,11 @@ class IrisService : AccessibilityService() {
     private var policy = Supervisor()
     private var prompt = ""
     private var active = false
+    private var started = false
+    private var limit = 10
+    private var pendingFingerprint: String? = null
+    private var pendingSince = 0L
+    private var sawBusy = false
     private var deadline = 0L
     private var overlay: Button? = null
     private val wm by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
@@ -30,16 +35,21 @@ class IrisService : AccessibilityService() {
         }
     }
     override fun onServiceConnected() { instance = this }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (started && event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName?.toString() != "com.openai.chatgpt") stop("Window changed")
+    }
     override fun onInterrupt() { stop("Interrupted") }
     override fun onDestroy() { stop("Service ended"); instance = null; super.onDestroy() }
-    fun arm(value: String) {
+    fun arm(value: String, maxSends: Int = 10, minutes: Int = 30) {
         stop("")
         prompt = value.take(1500)
-        policy = Supervisor()
-        deadline = SystemClock.elapsedRealtime() + 30 * 60_000L
+        limit = maxSends.coerceIn(1, 30)
+        policy = Supervisor(limit)
+        val duration = minutes.coerceIn(5, 120) * 60_000L
+        deadline = SystemClock.elapsedRealtime() + duration
         active = true
         val b = Button(this).apply { text = "Iris: start in this chat"; setOnClickListener {
+            started = true
             text = "Iris: STOP"; setOnClickListener { stop("Stopped by user") }
             handler.post(tick)
         } }
@@ -47,11 +57,14 @@ class IrisService : AccessibilityService() {
             wm.addView(b, WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.END })
             overlay = b
-            handler.postDelayed({ if (active && SystemClock.elapsedRealtime() >= deadline) stop("Session expired") }, 30 * 60_000L)
+            handler.postDelayed({ if (active && SystemClock.elapsedRealtime() >= deadline) stop("Session expired") }, duration)
         } catch (_: Exception) { stop("Unable to show stop control") }
     }
     fun stop(reason: String) {
         active = false
+        started = false
+        pendingFingerprint = null
+        sawBusy = false
         handler.removeCallbacksAndMessages(null)
         overlay?.let { runCatching { wm.removeView(it) } }
         overlay = null
@@ -81,6 +94,11 @@ class IrisService : AccessibilityService() {
         val field = inputs.singleOrNull()
         val ready = !busy && field != null && field.text.isNullOrBlank()
         val fingerprint = nodes.filter { !it.isEditable && !it.isPassword }.mapNotNull { it.text?.toString() }.joinToString("|").takeLast(16000)
+        if (pendingFingerprint != null) {
+            if (busy) sawBusy = true
+            if (sawBusy && ready && fingerprint != pendingFingerprint) { pendingFingerprint = null; sawBusy = false }
+            else { if (now - pendingSince > 10 * 60_000L) stop("Unable to verify response"); return }
+        }
         if (!policy.eligible(now,fingerprint,ready)) return
         val input = field ?: return
         val args = Bundle().apply { putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,prompt) }
@@ -94,7 +112,10 @@ class IrisService : AccessibilityService() {
             val send = fresh.singleOrNull { it.isVisibleToUser && it.isEnabled && it.isClickable && label(it) in setOf("send","send message","send prompt") }
             if (draft?.text?.toString() != prompt || send == null || !send.performAction(Node.ACTION_CLICK)) { stop("Send control uncertain; review draft"); return@postDelayed }
             policy.record(SystemClock.elapsedRealtime(),fingerprint)
-            overlay?.text = "Iris: STOP (" + policy.sent + "/10)"
+            pendingFingerprint = fingerprint
+            pendingSince = SystemClock.elapsedRealtime()
+            sawBusy = false
+            overlay?.text = "Iris: STOP (" + policy.sent + "/" + limit + ")"
         },500)
     }
 }
