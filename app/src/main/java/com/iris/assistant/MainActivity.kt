@@ -17,6 +17,12 @@ class MainActivity : Activity() {
         label("Enable accessibility, open your chosen ChatGPT conversation, then start a bounded session. Keep the phone unlocked. Iris stops on uncertain controls or limits.")
         val prompt = EditText(this).apply { setText("Continue the remaining implementation. Stop and report when complete or blocked."); hint = "Continuation prompt" }
         layout.addView(prompt, ViewGroup.LayoutParams(-1,-2))
+        val count = EditText(this).apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText("10"); hint = "Maximum submissions" }
+        label("Maximum submissions (1–30)")
+        layout.addView(count)
+        val minutes = EditText(this).apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText("30"); hint = "Session minutes" }
+        label("Session duration (5–120 minutes)")
+        layout.addView(minutes)
         button("Enable accessibility") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         button("Open ChatGPT and arm Iris") {
             val service = IrisService.instance
@@ -25,7 +31,7 @@ class MainActivity : Activity() {
                 Toast.makeText(this,"Enable Iris and install ChatGPT; enter a prompt.",Toast.LENGTH_LONG).show()
             } else {
                 startActivity(launch)
-                service.arm(prompt.text.toString())
+                service.arm(prompt.text.toString(), count.text.toString().toIntOrNull() ?: 10, minutes.text.toString().toIntOrNull() ?: 30)
             }
         }
         button("Stop Iris") { IrisService.instance?.stop("Stopped by user") }
