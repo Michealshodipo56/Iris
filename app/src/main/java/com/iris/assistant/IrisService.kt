@@ -45,6 +45,33 @@ class IrisService : AccessibilityService() {
     }
     override fun onInterrupt() { stop("Interrupted") }
     override fun onDestroy() { stop("Service ended"); instance = null; super.onDestroy() }
+    fun armDiagnostics() {
+        stop("")
+        val b = Button(this).apply {
+            text = "Iris: inspect controls"
+            setOnClickListener {
+                val root = rootInActiveWindow
+                if (root == null || root.packageName?.toString() != "com.openai.chatgpt") {
+                    stop("Open ChatGPT first")
+                    return@setOnClickListener
+                }
+                val report = flatten(root).filter { it.isVisibleToUser && !it.isPassword }.take(1500).joinToString("\n") { n ->
+                    val id = n.viewIdResourceName?.takeIf { it.matches(Regex("[a-zA-Z0-9_./:]+")) } ?: "-"
+                    val role = n.className?.toString()?.substringAfterLast('.') ?: "-"
+                    val known = label(n).takeIf { it in setOf("send", "send message", "send prompt", "stop", "stop generating", "stop response", "stop streaming") } ?: "-"
+                    "id=$id role=$role editable=${n.isEditable} clickable=${n.isClickable} enabled=${n.isEnabled} control=$known"
+                }
+                prefs.edit().putString("diagnostics", report).apply()
+                stop("Control report saved locally")
+            }
+        }
+        try {
+            wm.addView(b, WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.END })
+            overlay = b
+            handler.postDelayed({ stop("Diagnostic session expired") }, 120_000L)
+        } catch (_: Exception) { stop("Unable to show diagnostic control") }
+    }
     fun arm(value: String, maxSends: Int = 10, minutes: Int = 30) {
         stop("")
         prompt = value.take(1500)
