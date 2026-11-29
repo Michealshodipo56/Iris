@@ -1,0 +1,1 @@
+<resources><string name="service_description">Iris reads the active ChatGPT conversation and submits your configured continuation only while a session you start is active. Stop at any time using the floating control.</string></resources>
