@@ -8,3 +8,6 @@ Configurable 1–30 submissions and 5–120 minute sessions; requires observed b
 
 ## Latest changes
 Conversation title resource-ID checks fail closed; titles are not unique IDs. Diagnostic mode captures structural accessibility metadata and known control labels locally, with a user-triggered copy action. Draft protection and cooldown tests added. DeviceAction/DeviceAdapter contracts and an explicit Android app-launch adapter exist; general automation and Termux are not yet wired into the UI. Build and device validation remain outstanding.
+
+## Physical device findings
+CI run 46302803144 passed compilation, tests, lint and APK upload. User installed and launched APK and captured ChatGPT accessibility tree. Compose nodes expose no resource IDs in the report; one editable EditText exists, but no recognized send/stop labels. Automatic mode remains fail-closed. Expanded diagnostics include screen bounds, numeric action IDs and text/description presence without collecting their contents. Next validate controls in a disposable conversation with a draft and during generation.
