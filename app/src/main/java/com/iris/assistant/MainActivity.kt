@@ -35,6 +35,20 @@ class MainActivity : Activity() {
                 service.arm(prompt.text.toString(), count.text.toString().toIntOrNull() ?: 10, minutes.text.toString().toIntOrNull() ?: 30)
             }
         }
+        button("Inspect ChatGPT controls") {
+            val service = IrisService.instance
+            val launch = packageManager.getLaunchIntentForPackage("com.openai.chatgpt")
+            if (service != null && launch != null) { startActivity(launch); service.armDiagnostics() }
+            else Toast.makeText(this,"Enable Iris and install ChatGPT first",Toast.LENGTH_SHORT).show()
+        }
+        button("View control report") {
+            val report = getSharedPreferences("iris_status", MODE_PRIVATE).getString("diagnostics", "") ?: ""
+            val view = TextView(this).apply { text = report.ifBlank { "No report yet" }; setTextIsSelectable(true); setPadding(20,20,20,20) }
+            android.app.AlertDialog.Builder(this).setTitle("Local control report").setView(ScrollView(this).apply { addView(view) })
+                .setPositiveButton("Close",null).setNeutralButton("Copy") { _, _ ->
+                    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Iris controls",report))
+                }.show()
+        }
         button("Stop Iris") { IrisService.instance?.stop("Stopped by user") }
         label("Iris only accesses ChatGPT in this release. Screen content stays on device. No passwords, screenshots, or external model credentials are collected.")
         setContentView(ScrollView(this).apply { addView(layout) })
