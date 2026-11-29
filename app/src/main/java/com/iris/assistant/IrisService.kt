@@ -21,6 +21,8 @@ class IrisService : AccessibilityService() {
     private var active = false
     private var started = false
     private var sessionWindow: Int? = null
+    private var sessionTitle: String? = null
+    private fun titleOf(nodes: List<Node>): String? = nodes.filter { it.isVisibleToUser && !it.isEditable && it.viewIdResourceName?.substringAfterLast("/") in setOf("conversation_title", "chat_title", "toolbar_title") }.mapNotNull { it.text?.toString()?.trim()?.takeIf(String::isNotEmpty) }.distinct().singleOrNull()
     private val prefs by lazy { getSharedPreferences("iris_status", MODE_PRIVATE) }
     private fun status(value: String) { prefs.edit().putString("last_status", value).apply() }
     private var limit = 10
@@ -55,6 +57,8 @@ class IrisService : AccessibilityService() {
             val root = rootInActiveWindow
             if (root?.packageName?.toString() != "com.openai.chatgpt") { stop("Open ChatGPT first"); return@setOnClickListener }
             sessionWindow = root.windowId
+            sessionTitle = titleOf(flatten(root))
+            if (sessionTitle == null) { stop("Conversation title unavailable; automatic mode not verified"); return@setOnClickListener }
             started = true
             status("Session started")
             text = "Iris: STOP"; setOnClickListener { stop("Stopped by user") }
@@ -71,6 +75,7 @@ class IrisService : AccessibilityService() {
         active = false
         started = false
         sessionWindow = null
+        sessionTitle = null
         if (reason.isNotBlank()) status(reason)
         pendingFingerprint = null
         sawBusy = false
@@ -100,6 +105,7 @@ class IrisService : AccessibilityService() {
         if (root.packageName?.toString() != "com.openai.chatgpt") { stop("ChatGPT no longer active"); return }
         if (root.windowId != sessionWindow) { stop("Conversation window changed"); return }
         val nodes = flatten(root).filter { it.isVisibleToUser }
+        if (titleOf(nodes) != sessionTitle) { stop("Conversation identity changed"); return }
         val labels = nodes.map(::label)
         if (labels.any { it.contains("rate limit") || it.contains("usage limit") || it.contains("try again later") || it.contains("limit reached") || it.contains("iris_done") || it.contains("iris_blocked") }) { stop("Completion, blocker or service limit detected"); return }
         val busy = labels.any { it == "stop generating" || it == "stop response" || it == "stop streaming" || it == "stop" }
@@ -121,6 +127,7 @@ class IrisService : AccessibilityService() {
             val current = rootInActiveWindow
             if (current?.packageName?.toString() != "com.openai.chatgpt" || current.windowId != sessionWindow) { stop("App changed"); return@postDelayed }
             val fresh = flatten(current)
+            if (titleOf(fresh) != sessionTitle) { stop("Conversation identity changed"); return@postDelayed }
             val draft = fresh.singleOrNull { it.isEditable && !it.isPassword && it.isVisibleToUser }
             val send = fresh.singleOrNull { it.isVisibleToUser && it.isEnabled && it.isClickable && label(it) in setOf("send","send message","send prompt") }
             if (draft?.text?.toString() != prompt || send == null || !send.performAction(Node.ACTION_CLICK)) { stop("Send control uncertain; review draft"); return@postDelayed }
