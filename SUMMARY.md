@@ -1,0 +1,4 @@
+# Iris handoff
+Initial native Android prototype, Kotlin, API 26+, no backend or credentials required. User explicitly enables accessibility and starts a bounded session from a floating overlay in a chosen ChatGPT conversation. Uses accessible nodes only; English selectors are experimental. Stable visible content, cooldown, duplicate fingerprint tracking, stop button, 10 sends and 30-minute deadline. Ask the coding agent to report IRIS_DONE or IRIS_BLOCKED when appropriate; these markers are heuristics, not verified completion. Do not bypass service limits. Android accessibility actions documented at https://developer.android.com/reference/android/accessibilityservice/AccessibilityService .
+Build: Gradle 8.9, JDK17, SDK35; GitHub Actions publishes debug APK on success.
+Physical device testing required: confirm selectors, busy state, draft preservation, session behavior and stop controls. No claim of verified end-to-end operation.
