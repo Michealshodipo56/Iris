@@ -24,21 +24,25 @@ class MainActivity : Activity() {
         val minutes = EditText(this).apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText("30"); hint = "Session minutes" }
         label("Session duration (5–120 minutes)")
         layout.addView(minutes)
+        val adapter = AndroidAppAdapter(this)
+        fun launchChat(): Boolean {
+            val result = adapter.execute(DeviceAction.OpenApp("com.openai.chatgpt"))
+            if (result is ActionResult.Failed) Toast.makeText(this,result.reason,Toast.LENGTH_LONG).show()
+            return result == ActionResult.Completed
+        }
+        button("Open ChatGPT") { launchChat() }
         button("Enable accessibility") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         button("Open ChatGPT and arm Iris") {
             val service = IrisService.instance
-            val launch = packageManager.getLaunchIntentForPackage("com.openai.chatgpt")
-            if (service == null || launch == null || prompt.text.isBlank()) {
+            if (service == null || prompt.text.isBlank()) {
                 Toast.makeText(this,"Enable Iris and install ChatGPT; enter a prompt.",Toast.LENGTH_LONG).show()
-            } else {
-                startActivity(launch)
+            } else if (launchChat()) {
                 service.arm(prompt.text.toString(), count.text.toString().toIntOrNull() ?: 10, minutes.text.toString().toIntOrNull() ?: 30)
             }
         }
         button("Inspect ChatGPT controls") {
             val service = IrisService.instance
-            val launch = packageManager.getLaunchIntentForPackage("com.openai.chatgpt")
-            if (service != null && launch != null) { startActivity(launch); service.armDiagnostics() }
+            if (service != null && launchChat()) { service.armDiagnostics() }
             else Toast.makeText(this,"Enable Iris and install ChatGPT first",Toast.LENGTH_SHORT).show()
         }
         button("View control report") {
