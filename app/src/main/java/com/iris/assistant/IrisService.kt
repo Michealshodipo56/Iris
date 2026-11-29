@@ -20,6 +20,9 @@ class IrisService : AccessibilityService() {
     private var prompt = ""
     private var active = false
     private var started = false
+    private var sessionWindow: Int? = null
+    private val prefs by lazy { getSharedPreferences("iris_status", MODE_PRIVATE) }
+    private fun status(value: String) { prefs.edit().putString("last_status", value).apply() }
     private var limit = 10
     private var pendingFingerprint: String? = null
     private var pendingSince = 0L
@@ -49,7 +52,11 @@ class IrisService : AccessibilityService() {
         deadline = SystemClock.elapsedRealtime() + duration
         active = true
         val b = Button(this).apply { text = "Iris: start in this chat"; setOnClickListener {
+            val root = rootInActiveWindow
+            if (root?.packageName?.toString() != "com.openai.chatgpt") { stop("Open ChatGPT first"); return@setOnClickListener }
+            sessionWindow = root.windowId
             started = true
+            status("Session started")
             text = "Iris: STOP"; setOnClickListener { stop("Stopped by user") }
             handler.post(tick)
         } }
@@ -63,6 +70,8 @@ class IrisService : AccessibilityService() {
     fun stop(reason: String) {
         active = false
         started = false
+        sessionWindow = null
+        if (reason.isNotBlank()) status(reason)
         pendingFingerprint = null
         sawBusy = false
         handler.removeCallbacksAndMessages(null)
@@ -84,8 +93,12 @@ class IrisService : AccessibilityService() {
     private fun inspect() {
         val now = SystemClock.elapsedRealtime()
         if (now >= deadline || policy.exhausted()) { stop("Session limit reached"); return }
-        val root = rootInActiveWindow ?: return
+        val keyguard = getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager
+        val power = getSystemService(POWER_SERVICE) as android.os.PowerManager
+        if (keyguard.isKeyguardLocked || !power.isInteractive) { stop("Device locked or screen off"); return }
+        val root = rootInActiveWindow ?: run { stop("Active window unavailable"); return }
         if (root.packageName?.toString() != "com.openai.chatgpt") { stop("ChatGPT no longer active"); return }
+        if (root.windowId != sessionWindow) { stop("Conversation window changed"); return }
         val nodes = flatten(root).filter { it.isVisibleToUser }
         val labels = nodes.map(::label)
         if (labels.any { it.contains("rate limit") || it.contains("usage limit") || it.contains("try again later") || it.contains("limit reached") || it.contains("iris_done") || it.contains("iris_blocked") }) { stop("Completion, blocker or service limit detected"); return }
@@ -106,7 +119,7 @@ class IrisService : AccessibilityService() {
         handler.postDelayed({
             if (!active) return@postDelayed
             val current = rootInActiveWindow
-            if (current?.packageName?.toString() != "com.openai.chatgpt") { stop("App changed"); return@postDelayed }
+            if (current?.packageName?.toString() != "com.openai.chatgpt" || current.windowId != sessionWindow) { stop("App changed"); return@postDelayed }
             val fresh = flatten(current)
             val draft = fresh.singleOrNull { it.isEditable && !it.isPassword && it.isVisibleToUser }
             val send = fresh.singleOrNull { it.isVisibleToUser && it.isEnabled && it.isClickable && label(it) in setOf("send","send message","send prompt") }
@@ -115,6 +128,7 @@ class IrisService : AccessibilityService() {
             pendingFingerprint = fingerprint
             pendingSince = SystemClock.elapsedRealtime()
             sawBusy = false
+            status("Submitted " + policy.sent + " of " + limit + "; awaiting response")
             overlay?.text = "Iris: STOP (" + policy.sent + "/" + limit + ")"
         },500)
     }
