@@ -14,6 +14,7 @@ class MainActivity : Activity() {
         fun label(s: String) { layout.addView(TextView(this).apply { text = s; textSize = 17f; setPadding(0,12,0,12) }) }
         fun button(s: String, action: () -> Unit) { layout.addView(Button(this).apply { text = s; setOnClickListener { action() } }) }
         label("IRIS • Conversation supervisor")
+        label("Last session: " + getSharedPreferences("iris_status", MODE_PRIVATE).getString("last_status", "Not started"))
         label("Enable accessibility, open your chosen ChatGPT conversation, then start a bounded session. Keep the phone unlocked. Iris stops on uncertain controls or limits.")
         val prompt = EditText(this).apply { setText("Continue the remaining implementation. Stop and report when complete or blocked."); hint = "Continuation prompt" }
         layout.addView(prompt, ViewGroup.LayoutParams(-1,-2))
