@@ -1,0 +1,35 @@
+package com.iris.assistant
+
+import android.app.Activity
+import android.os.Bundle
+import android.content.Intent
+import android.provider.Settings
+import android.widget.*
+import android.view.ViewGroup
+
+class MainActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32,48,32,32) }
+        fun label(s: String) { layout.addView(TextView(this).apply { text = s; textSize = 17f; setPadding(0,12,0,12) }) }
+        fun button(s: String, action: () -> Unit) { layout.addView(Button(this).apply { text = s; setOnClickListener { action() } }) }
+        label("IRIS • Conversation supervisor")
+        label("Enable accessibility, open your chosen ChatGPT conversation, then start a bounded session. Keep the phone unlocked. Iris stops on uncertain controls or limits.")
+        val prompt = EditText(this).apply { setText("Continue the remaining implementation. Stop and report when complete or blocked."); hint = "Continuation prompt" }
+        layout.addView(prompt, ViewGroup.LayoutParams(-1,-2))
+        button("Enable accessibility") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        button("Open ChatGPT and arm Iris") {
+            val service = IrisService.instance
+            val launch = packageManager.getLaunchIntentForPackage("com.openai.chatgpt")
+            if (service == null || launch == null || prompt.text.isBlank()) {
+                Toast.makeText(this,"Enable Iris and install ChatGPT; enter a prompt.",Toast.LENGTH_LONG).show()
+            } else {
+                startActivity(launch)
+                service.arm(prompt.text.toString())
+            }
+        }
+        button("Stop Iris") { IrisService.instance?.stop("Stopped by user") }
+        label("Iris only accesses ChatGPT in this release. Screen content stays on device. No passwords, screenshots, or external model credentials are collected.")
+        setContentView(ScrollView(this).apply { addView(layout) })
+    }
+}
