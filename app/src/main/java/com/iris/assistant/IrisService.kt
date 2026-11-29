@@ -137,8 +137,9 @@ class IrisService : AccessibilityService() {
         if (labels.any { it.contains("rate limit") || it.contains("usage limit") || it.contains("try again later") || it.contains("limit reached") || it.contains("iris_done") || it.contains("iris_blocked") }) { stop("Completion, blocker or service limit detected"); return }
         val busy = labels.any { it == "stop generating" || it == "stop response" || it == "stop streaming" || it == "stop" }
         val inputs = nodes.filter { it.isEditable && !it.isPassword && it.isEnabled }
+        if (inputs.any { !it.text.isNullOrBlank() }) { stop("Existing draft detected"); return }
         val field = inputs.singleOrNull()
-        val ready = !busy && field != null && field.text.isNullOrBlank()
+        val ready = !busy && field != null && field.text.isNullOrBlank() && field.actionList.any { it.id == Node.ACTION_SET_TEXT }
         val fingerprint = nodes.filter { !it.isEditable && !it.isPassword }.mapNotNull { it.text?.toString() }.joinToString("|").takeLast(16000)
         if (pendingFingerprint != null) {
             if (busy) sawBusy = true
@@ -155,6 +156,7 @@ class IrisService : AccessibilityService() {
             if (current?.packageName?.toString() != "com.openai.chatgpt" || current.windowId != sessionWindow) { stop("App changed"); return@postDelayed }
             val fresh = flatten(current)
             if (titleOf(fresh) != sessionTitle) { stop("Conversation identity changed"); return@postDelayed }
+            if (fresh.any { it.isVisibleToUser && label(it) in setOf("stop generating", "stop response", "stop streaming", "stop") }) { stop("Generation started before send"); return@postDelayed }
             val draft = fresh.singleOrNull { it.isEditable && !it.isPassword && it.isVisibleToUser }
             val send = fresh.singleOrNull { it.isVisibleToUser && it.isEnabled && it.isClickable && label(it) in setOf("send","send message","send prompt") }
             if (draft?.text?.toString() != prompt || send == null || !send.performAction(Node.ACTION_CLICK)) { stop("Send control uncertain; review draft"); return@postDelayed }
