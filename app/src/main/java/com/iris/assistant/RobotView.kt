@@ -1,0 +1,42 @@
+package com.iris.assistant
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Color
+import android.view.View
+import android.os.SystemClock
+import kotlin.math.sin
+
+class RobotView(context: Context): View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val density = resources.displayMetrics.density
+    init { isClickable = true; contentDescription = "Open Iris commands" }
+    override fun onMeasure(w: Int, h: Int) {
+        val size = (72 * density).toInt()
+        setMeasuredDimension(resolveSize(size,w),resolveSize(size,h))
+    }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        canvas.save()
+        canvas.scale(width / 72f,height / 72f)
+        val phase = SystemClock.uptimeMillis() % 3000L
+        canvas.translate(0f, sin(phase / 3000.0 * Math.PI * 2).toFloat()*2f)
+        paint.color = Color.rgb(30,43,65)
+        canvas.drawRoundRect(7f,17f,65f,60f,17f,17f,paint)
+        paint.color = Color.rgb(225,237,250)
+        canvas.drawRoundRect(11f,19f,61f,55f,15f,15f,paint)
+        paint.color = Color.rgb(22,35,55)
+        canvas.drawRoundRect(17f,25f,55f,49f,10f,10f,paint)
+        paint.color = Color.rgb(98,224,211)
+        val eye = if (phase > 2850) 1f else 4f
+        canvas.drawRoundRect(24f,33f-eye,31f,33f+eye,3f,3f,paint)
+        canvas.drawRoundRect(41f,33f-eye,48f,33f+eye,3f,3f,paint)
+        canvas.drawRoundRect(32f,42f,40f,44f,1f,1f,paint)
+        paint.strokeWidth = 3f
+        canvas.drawLine(36f,18f,36f,10f,paint)
+        canvas.drawCircle(36f,8f,4f,paint)
+        canvas.restore()
+        if (isShown) postInvalidateDelayed(50)
+    }
+}
