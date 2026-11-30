@@ -41,3 +41,6 @@ Provider settings are session-only and consent gated. Voice commands use Android
 
 ## Companion and attention sound
 RobotView provides a native animated draggable robot. BellAlert synthesizes a distinctive repeated two-tone chime locally using notification audio volume and respecting silent/vibrate mode. Existing test/silence controls remain. Physical sound and build verification pending.
+
+## Gesture support
+Added bounded directional swipes through Android AccessibilityService, requiring approval and fresh matching screen snapshots. Dispatch acceptance is not proof of completion; manual verification remains required. Build and device verification pending.
