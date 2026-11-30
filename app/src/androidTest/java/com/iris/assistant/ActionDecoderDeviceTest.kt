@@ -15,6 +15,12 @@ class ActionDecoderDeviceTest {
         assertEquals(TaskEngine.Action.LongPress(12),ActionDecoder.decode("""{"action":"long_press","index":12}"""))
         assertTrue(runCatching { ActionDecoder.decode("""{"action":"long_press","index":-1}""") }.isFailure)
     }
+    @Test fun decodesEditorActionsAndRejectsInvalidIndices() {
+        assertEquals(TaskEngine.Action.SubmitEditor(1),ActionDecoder.decode("""{"action":"submit_editor","index":1}"""))
+        assertEquals(TaskEngine.Action.SelectAll(2),ActionDecoder.decode("""{"action":"select_all","index":2}"""))
+        assertTrue(runCatching { ActionDecoder.decode("""{"action":"submit_editor","index":-1}""") }.isFailure)
+        assertTrue(runCatching { ActionDecoder.decode("""{"action":"select_all","index":1500}""") }.isFailure)
+    }
     @Test fun rejectsBlankOrOversizeReports() {
         assertTrue(runCatching { ActionDecoder.decode("""{"action":"report","message":" "}""") }.isFailure)
         assertTrue(runCatching { ActionDecoder.decode("""{"action":"blocked","reason":42}""") }.isFailure)
