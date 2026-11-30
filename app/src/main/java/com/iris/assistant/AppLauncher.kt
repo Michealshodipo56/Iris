@@ -3,7 +3,7 @@ package com.iris.assistant
 import android.content.Context
 import android.content.Intent
 
-class AppLauncher(private val context: Context) {
+class AppLauncher(private val context: Context) : ApplicationControls {
     data class App(val name: String, val packageName: String)
     fun installed(): List<App> {
         val pm = context.packageManager
@@ -16,7 +16,7 @@ class AppLauncher(private val context: Context) {
         val matches = installed().filter { it.name.equals(name.trim(), true) || it.packageName.equals(name.trim(), true) }.map { it.packageName }.distinct()
         return matches.singleOrNull()
     }
-    fun open(name: String): Boolean {
+    override fun open(name: String): Boolean {
         val lock = context.getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
         val power = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
         if (lock.isKeyguardLocked || !power.isInteractive) return false
