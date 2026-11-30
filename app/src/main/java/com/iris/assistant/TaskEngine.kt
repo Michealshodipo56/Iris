@@ -11,6 +11,8 @@ class TaskEngine(private val screen: ScreenController, private val apps: AppLaun
         data class Swipe(val direction: String): Action
         data object Back: Action
         data object Home: Action
+        data class Report(val message: String): Action
+        data class Blocked(val reason: String): Action
         data object Finish: Action
     }
     enum class State { IDLE, RUNNING, AWAITING_CONFIRMATION, VERIFYING, COMPLETED, BLOCKED, CANCELLED }
@@ -30,6 +32,7 @@ class TaskEngine(private val screen: ScreenController, private val apps: AppLaun
     fun observe(): ScreenController.Snapshot? = screen.observe()
     fun propose(action: Action, snapshot: ScreenController.Snapshot?): State {
         if (state != State.RUNNING) return state
+        if (action is Action.Blocked) { pending = null; state = State.BLOCKED; return state }
         if (steps >= 40) { state = State.BLOCKED; return state }
         if (action == Action.Finish) { pending = action to snapshot; state = State.AWAITING_CONFIRMATION; return state }
         // Conservative initial policy: all mutations require explicit approval.
@@ -53,6 +56,8 @@ class TaskEngine(private val screen: ScreenController, private val apps: AppLaun
             is Action.Swipe -> "Swipe " + action.direction
             Action.Back -> "Go back"
             Action.Home -> "Return to home screen"
+            is Action.Report -> "AI-reported result (review before confirming completion):\n" + action.message
+            is Action.Blocked -> "AI-reported blocker: " + action.reason
             Action.Finish -> "Confirm that your requested task is complete"
         }
         return if (snapshot == null) description else description + "\nApplication: " + snapshot.packageName
@@ -71,7 +76,7 @@ class TaskEngine(private val screen: ScreenController, private val apps: AppLaun
             RecoveryPolicy.Decision.BLOCK -> { state = State.BLOCKED; return state }
             RecoveryPolicy.Decision.PROCEED -> Unit
         }
-        if (action == Action.Finish) { state = State.COMPLETED; return state }
+        if (action == Action.Finish || action is Action.Report) { state = State.COMPLETED; return state }
         val ok = runCatching {
             when (action) {
                 is Action.Open -> apps.open(action.name)
@@ -82,7 +87,7 @@ class TaskEngine(private val screen: ScreenController, private val apps: AppLaun
                 is Action.Swipe -> snapshot?.let { screen.swipe(it,action.direction) } == true
                 Action.Back -> snapshot != null && screen.observe() == snapshot && screen.back()
                 Action.Home -> snapshot != null && screen.observe() == snapshot && screen.home()
-                Action.Finish -> false
+                Action.Finish, is Action.Report, is Action.Blocked -> false
             }
         }.getOrDefault(false)
         steps++
