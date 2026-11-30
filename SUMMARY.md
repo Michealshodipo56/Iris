@@ -23,3 +23,6 @@ ScreenController.kt provides in-memory screen snapshots, indexed click/type/scro
 
 ## Cross-app foundation
 Removed ChatGPT-only accessibility package filter, added launcher-intent package visibility and exact-match AppLauncher. Floating panel supports explicit Open <app name> commands; launch request is not verified completion. General AI planning remains pending. CI and physical testing pending.
+
+## Task execution foundation
+TaskEngine defines typed universal actions, a 40-step bound, explicit approval for every action in this initial conservative policy, cancellation, and separate verification state. It is not wired to the UI or a model yet; completion verification must be supplied by the future planner. No autonomous task execution is claimed. Build verification pending.
