@@ -98,47 +98,41 @@ class IrisService : AccessibilityService() {
                 } else { status("AI task: " + state); bell.ring() }
             }, { error -> status(error); Toast.makeText(this,error,Toast.LENGTH_LONG).show(); bell.ring() })
     }
-    fun submitVoice(command: String) {
-        handler.postDelayed({
-            if (command.startsWith("open ", ignoreCase = true)) {
-                val lock = getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager
-                if (!lock.isKeyguardLocked && AppLauncher(this).open(command.substring(5))) status("App launch requested")
+    private fun submitCommand(raw: String) {
+        val command = raw.trim()
+        if (command.isEmpty() || command.length > 10000) return
+        stop("")
+        plannerSession?.cancel()
+        monitor.stop()
+        DownloadMonitorService.cancel()
+        val launcher = AppLauncher(this)
+        when {
+            command.startsWith("watch notification ",true) -> watchNotification(command.substring(19).trim())
+            command.startsWith("watch ",true) -> watchCompletion(command.substring(6).trim())
+            command.startsWith("open ",true) && launcher.resolve(command.substring(5)) != null -> {
+                if (launcher.open(command.substring(5))) status("App launch requested")
                 else { status("App launch blocked"); bell.ring() }
-            } else if (plannerSession != null) {
-                stop("")
+            }
+            plannerSession != null -> {
                 companionOverlay?.setMood(RobotView.Mood.WORKING)
                 plannerSession?.start(command)
-            } else { status("Configure AI provider first"); bell.ring() }
-        }, 800)
+            }
+            else -> { status("Configure AI provider first or enter an installed app name"); bell.ring() }
+        }
+    }
+    fun submitVoice(command: String) {
+        handler.postDelayed({ if (instance === this) submitCommand(command) },800)
     }
     override fun onServiceConnected() {
         instance = this
-        companionOverlay = CompanionOverlay(this, { command ->
-            stop("")
-            plannerSession?.cancel()
-            if (command.startsWith("watch notification ", ignoreCase = true)) {
-                watchNotification(command.substring(19).trim())
-            } else if (command.startsWith("watch ", ignoreCase = true)) {
-                watchCompletion(command.substring(6).trim())
-            } else if (plannerSession != null && !command.startsWith("open ", ignoreCase = true)) {
-                plannerSession?.start(command)
-            } else {
-            val result = if (command.startsWith("open ", ignoreCase = true)) {
-                val lock = getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager
-                if (!lock.isKeyguardLocked && AppLauncher(this).open(command.substring(5))) "App launch requested"
-                else "App unavailable, ambiguous or device locked"
-            } else "General AI planner not connected; try Open Gmail"
-            status(result)
-            Toast.makeText(this, result, Toast.LENGTH_LONG).show()
-            if (result != "App launch requested") bell.ring()
-            }
-        }, { DownloadMonitorService.cancel(); monitor.stop(); plannerSession?.cancel(); stop("Stopped by user") })
+        companionOverlay?.hide()
+        companionOverlay = CompanionOverlay(this, ::submitCommand, ::cancelAll)
         runCatching { companionOverlay?.show() }
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (started && event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName?.toString() != "com.openai.chatgpt") stop("Window changed")
     }
-    override fun onInterrupt() { stop("Interrupted") }
+    override fun onInterrupt() { cancelAll(); status("Interrupted") }
     override fun onDestroy() { DownloadMonitorService.cancel(); monitor.stop(); plannerSession?.close(); plannerSession = null; companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
     fun armDiagnostics() {
         stop("")
