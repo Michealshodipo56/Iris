@@ -17,6 +17,9 @@ class AppLauncher(private val context: Context) {
         return matches.singleOrNull()
     }
     fun open(name: String): Boolean {
+        val lock = context.getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        val power = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        if (lock.isKeyguardLocked || !power.isInteractive) return false
         val pkg = resolve(name) ?: return false
         val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
         return runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)
