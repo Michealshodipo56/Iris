@@ -36,6 +36,26 @@ class TaskEngine(private val screen: ScreenController, private val apps: AppLaun
         state = State.AWAITING_CONFIRMATION
         return state
     }
+    fun approvalDescription(action: Action): String {
+        val snapshot = pending?.takeIf { it.first == action }?.second
+        fun target(index: Int): String {
+            val item = snapshot?.elements?.getOrNull(index) ?: return "control " + index
+            return if (item.editable) "editable field " + index
+                else item.label.take(160).ifBlank { item.role.substringAfterLast('.') + " " + index }
+        }
+        val description = when(action) {
+            is Action.Open -> "Open application: " + action.name
+            is Action.Click -> "Tap: " + target(action.index)
+            is Action.Type -> "Replace text in " + target(action.index) + " with:\n" + action.text
+            is Action.Scroll -> "Scroll " + (if(action.forward) "forward" else "backward") + " in " + target(action.index)
+            is Action.Clipboard -> (if(action.operation == "copy") "Copy from " else "Paste into ") + target(action.index)
+            is Action.Swipe -> "Swipe " + action.direction
+            Action.Back -> "Go back"
+            Action.Home -> "Return to home screen"
+            Action.Finish -> "Confirm that your requested task is complete"
+        }
+        return if (snapshot == null) description else description + "\nApplication: " + snapshot.packageName
+    }
     fun canAutoNavigate(action: Action): Boolean {
         val proposal = pending ?: return false
         return state == State.AWAITING_CONFIRMATION && proposal.first == action &&
