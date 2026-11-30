@@ -25,6 +25,12 @@ class TaskJournalTest {
         assertEquals(0,journal.verifiedCount)
         assertEquals("",journal.context())
     }
+    @Test fun terminalMessagesAreRedactedFromJournal() {
+        val journal = TaskJournal()
+        journal.outcome(TaskEngine.Action.Report("private result"),true)
+        journal.outcome(TaskEngine.Action.Blocked("private blocker"),false)
+        assertFalse(journal.context().contains("private"))
+    }
     @Test fun failedActionDoesNotIncreaseVerifiedCount() {
         val journal = TaskJournal()
         journal.outcome(TaskEngine.Action.Back,false)
