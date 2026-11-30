@@ -14,3 +14,6 @@ CI run 46302803144 passed compilation, tests, lint and APK upload. User installe
 
 ## Product direction clarification
 See VISION.md: Iris is a general-purpose floating Android assistant, text-only, no voice features. Audible bell alerts for attention. ChatGPT is only the initial adapter. BellAlert foundation added; not yet wired to task events. Persistent companion and signing remain pending.
+
+## Latest product clarification (supersedes earlier text-only input)
+Iris accepts typed commands and optional push-to-talk speech recognition, but never speaks. A draggable corner robot expands into the command panel. A distinctive bell signals meaningful completion, monitoring events or required attention. Universal screen-driven control across apps is the primary architecture; app-specific adapters are optional. See VISION.md. These are requirements, not completed features.
