@@ -38,3 +38,6 @@ PlannerSession runs model requests on a worker thread and returns proposals to t
 
 ## Integrated AI prototype
 Provider settings are session-only and consent gated. Voice commands use Android speech recognition. AI task UI supports approval and manual verification; app launches and supported text entry have automatic postcondition checks. Resolved app launches during an authorized AI task no longer require separate approval; other actions still do. CI and physical testing remain pending.
+
+## Companion and attention sound
+RobotView provides a native animated draggable robot. BellAlert synthesizes a distinctive repeated two-tone chime locally using notification audio volume and respecting silent/vibrate mode. Existing test/silence controls remain. Physical sound and build verification pending.
