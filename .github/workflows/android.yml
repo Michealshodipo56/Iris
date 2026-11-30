@@ -15,7 +15,24 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - name: Restore private signing key when configured
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE: ${{ secrets.IRIS_KEYSTORE_BASE64 }}
+          KEY_PASSWORD: ${{ secrets.IRIS_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            test -n "$KEY_PASSWORD"
+            umask 077
+            printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/iris-signing.jks"
+            echo "IRIS_KEYSTORE_PATH=$RUNNER_TEMP/iris-signing.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Development signing only; APK upgrades may require reinstall."
+          fi
       - run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug
+        env:
+          IRIS_VERSION_CODE: ${{ github.run_number }}
+          IRIS_KEYSTORE_PASSWORD: ${{ secrets.IRIS_KEYSTORE_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: iris-debug
