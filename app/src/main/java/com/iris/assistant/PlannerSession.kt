@@ -1,0 +1,56 @@
+package com.iris.assistant
+
+import android.os.Handler
+import android.os.Looper
+import java.util.concurrent.Executors
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.startCoroutine
+
+/** Main-thread coordinator; network planning runs off the UI thread. */
+class PlannerSession(private val engine: TaskEngine, private val planner: Planner,
+    private val onProposal: (TaskEngine.Action, TaskEngine.State) -> Unit,
+    private val onError: (String) -> Unit) {
+    private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor()
+    private var generation = 0L
+    private var busy = false
+    private var closed = false
+    fun start(goal: String) {
+        check(!closed)
+        cancel()
+        engine.start(goal)
+        request("Task started")
+    }
+    fun request(previous: String) {
+        if (closed || busy || engine.state != TaskEngine.State.RUNNING) return
+        val token = generation
+        val snapshot = engine.observe()
+        val goal = engine.currentGoal()
+        busy = true
+        worker.execute {
+            val operation: suspend () -> TaskEngine.Action = { planner.next(goal, snapshot, previous) }
+            operation.startCoroutine(object : Continuation<TaskEngine.Action> {
+                override val context = EmptyCoroutineContext
+                override fun resumeWith(result: Result<TaskEngine.Action>) {
+                    main.post {
+                        if (closed || token != generation) return@post
+                        busy = false
+                        result.fold({ action ->
+                            onProposal(action, engine.propose(action, snapshot))
+                        }, {
+                            engine.cancel()
+                            onError("Planner request failed")
+                        })
+                    }
+                }
+            })
+        }
+    }
+    fun approve(): TaskEngine.State = engine.approve()
+    fun verify(success: Boolean) {
+        if (engine.verified(success) == TaskEngine.State.RUNNING) request("Previous action verified")
+    }
+    fun cancel() { generation++; busy = false; engine.cancel() }
+    fun close() { cancel(); closed = true; worker.shutdownNow() }
+}
