@@ -16,6 +16,7 @@ import android.widget.Toast
 class IrisService : AccessibilityService() {
     companion object { var instance: IrisService? = null; private set }
     private val handler = Handler(Looper.getMainLooper())
+    private val bell by lazy { BellAlert(this) }
     private var policy = Supervisor()
     private var prompt = ""
     private var active = false
@@ -44,7 +45,7 @@ class IrisService : AccessibilityService() {
         if (started && event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName?.toString() != "com.openai.chatgpt") stop("Window changed")
     }
     override fun onInterrupt() { stop("Interrupted") }
-    override fun onDestroy() { stop("Service ended"); instance = null; super.onDestroy() }
+    override fun onDestroy() { stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
     fun armDiagnostics() {
         stop("")
         val b = Button(this).apply {
@@ -101,6 +102,7 @@ class IrisService : AccessibilityService() {
         } catch (_: Exception) { stop("Unable to show stop control") }
     }
     fun stop(reason: String) {
+        val notify = started && reason.isNotBlank() && reason != "Stopped by user" && reason != "Service ended"
         active = false
         started = false
         sessionWindow = null
@@ -112,6 +114,7 @@ class IrisService : AccessibilityService() {
         overlay?.let { runCatching { wm.removeView(it) } }
         overlay = null
         if (reason.isNotBlank()) Toast.makeText(this,reason,Toast.LENGTH_SHORT).show()
+        if (notify) bell.ring() else bell.stop()
     }
     private fun flatten(root: Node): List<Node> {
         val out = mutableListOf<Node>()
@@ -151,7 +154,7 @@ class IrisService : AccessibilityService() {
         val nodes = flatten(root).filter { it.isVisibleToUser }
         if (titleOf(nodes) != sessionTitle) { stop("Conversation identity changed"); return }
         val labels = nodes.map(::label)
-        if (labels.any { it.contains("rate limit") || it.contains("usage limit") || it.contains("try again later") || it.contains("limit reached") || it.contains("iris_done") || it.contains("iris_blocked") }) { stop("Completion, blocker or service limit detected"); return }
+        if (labels.any { it.contains("rate limit") || it.contains("usage limit") || it.contains("try again later") || it.contains("limit reached") || it.trim() == "iris_done" || it.trim() == "iris_blocked" }) { stop("Completion, blocker or service limit detected"); return }
         val busy = labels.any { it == "stop generating" || it == "stop response" || it == "stop streaming" || it == "stop" }
         val inputs = nodes.filter { it.isEditable && !it.isPassword && it.isEnabled }
         if (inputs.any { !it.text.isNullOrBlank() }) { stop("Existing draft detected"); return }
