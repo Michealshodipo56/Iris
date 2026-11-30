@@ -41,10 +41,30 @@ class IrisService : AccessibilityService() {
         }
     }
     private var companionOverlay: CompanionOverlay? = null
+    private var plannerSession: PlannerSession? = null
+    fun disconnectPlanner() { plannerSession?.close(); plannerSession = null }
+    fun configurePlanner(endpoint: String, model: String, key: String) {
+        disconnectPlanner()
+        plannerSession = PlannerSession(TaskEngine(ScreenController(this), AppLauncher(this)), RemotePlanner(endpoint,model,key),
+            { action, state ->
+                if (state == TaskEngine.State.AWAITING_CONFIRMATION) {
+                    companionOverlay?.confirmAction(action.toString(), {
+                        val result = plannerSession?.approve()
+                        if (result == TaskEngine.State.VERIFYING) {
+                            handler.postDelayed({ companionOverlay?.verifyAction { success -> plannerSession?.verify(success) } }, 1000)
+                        } else { status("AI task: " + result); bell.ring() }
+                    }, { plannerSession?.cancel() })
+                } else { status("AI task: " + state); bell.ring() }
+            }, { error -> status(error); Toast.makeText(this,error,Toast.LENGTH_LONG).show(); bell.ring() })
+    }
     override fun onServiceConnected() {
         instance = this
         companionOverlay = CompanionOverlay(this, { command ->
             stop("")
+            plannerSession?.cancel()
+            if (plannerSession != null && !command.startsWith("open ", ignoreCase = true)) {
+                plannerSession?.start(command)
+            } else {
             val result = if (command.startsWith("open ", ignoreCase = true)) {
                 val lock = getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager
                 if (!lock.isKeyguardLocked && AppLauncher(this).open(command.substring(5))) "App launch requested"
@@ -53,14 +73,15 @@ class IrisService : AccessibilityService() {
             status(result)
             Toast.makeText(this, result, Toast.LENGTH_LONG).show()
             if (result != "App launch requested") bell.ring()
-        }, { stop("Stopped by user") })
+            }
+        }, { plannerSession?.cancel(); stop("Stopped by user") })
         runCatching { companionOverlay?.show() }
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (started && event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName?.toString() != "com.openai.chatgpt") stop("Window changed")
     }
     override fun onInterrupt() { stop("Interrupted") }
-    override fun onDestroy() { companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
+    override fun onDestroy() { disconnectPlanner(); companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
     fun armDiagnostics() {
         stop("")
         val b = Button(this).apply {
