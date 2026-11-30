@@ -21,6 +21,11 @@ class ActionDecoderDeviceTest {
         assertTrue(runCatching { ActionDecoder.decode("""{"action":"submit_editor","index":-1}""") }.isFailure)
         assertTrue(runCatching { ActionDecoder.decode("""{"action":"select_all","index":1500}""") }.isFailure)
     }
+    @Test fun rejectsTrailingModelOutput() {
+        assertTrue(runCatching { ActionDecoder.decode("""{"action":"finish"} {"action":"home"}""") }.isFailure)
+        assertTrue(runCatching { ActionDecoder.decode("""[{"action":"finish"}]""") }.isFailure)
+        assertEquals(TaskEngine.Action.Finish,ActionDecoder.decode(""" {"action":"finish"} """))
+    }
     @Test fun rejectsBlankOrOversizeReports() {
         assertTrue(runCatching { ActionDecoder.decode("""{"action":"report","message":" "}""") }.isFailure)
         assertTrue(runCatching { ActionDecoder.decode("""{"action":"blocked","reason":42}""") }.isFailure)
