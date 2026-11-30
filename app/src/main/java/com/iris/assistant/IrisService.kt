@@ -52,26 +52,49 @@ class IrisService : AccessibilityService() {
     }
     private var companionOverlay: CompanionOverlay? = null
     private var plannerSession: PlannerSession? = null
+    private var notificationTimeout: Runnable? = null
+    private var monitoringNotification = false
     private val monitor by lazy { ScreenMonitor(ScreenController(this)) { message ->
         status(message); Toast.makeText(this,message,Toast.LENGTH_LONG).show(); bell.ring()
     } }
+    private fun stopMonitoring() {
+        monitoringNotification = false
+        notificationTimeout?.let { handler.removeCallbacks(it) }
+        notificationTimeout = null
+        DownloadMonitorService.cancel()
+        monitor.stop()
+    }
     fun notifyMonitoredCompletion() {
-        handler.post { status("Monitored notification matched"); bell.ring() }
+        handler.post {
+            if (!monitoringNotification) return@post
+            stopMonitoring()
+            status("Monitored notification matched")
+            Toast.makeText(this,"Monitored notification matched",Toast.LENGTH_LONG).show()
+            bell.ring()
+        }
     }
-    fun watchNotification(label: String) {
+    private fun startMonitoring(request: MonitorCommand.Request) {
+        stopMonitoring()
         val snapshot = ScreenController(this).observe()
-        if (snapshot == null || !DownloadMonitorService.arm(snapshot.packageName,label)) {
-            status("Enable notification access and open target app"); bell.ring()
-        } else status("Watching completion notification for 30 minutes")
-    }
-    fun watchCompletion(label: String) {
-        val snapshot = ScreenController(this).observe()
-        if (snapshot == null || label.isBlank()) { status("Monitoring unavailable"); bell.ring(); return }
-        monitor.start(snapshot.packageName,label)
-        status("Monitoring foreground completion")
+        if (snapshot == null) { status("Monitoring unavailable: open target application"); bell.ring(); return }
+        if (request.mode != MonitorCommand.Mode.SCREEN &&
+            DownloadMonitorService.arm(snapshot.packageName,request.label,request.minutes)) {
+            monitoringNotification = true
+            notificationTimeout = Runnable {
+                stopMonitoring()
+                status("Monitoring timed out")
+                bell.ring()
+            }.also { handler.postDelayed(it,request.minutes*60000L) }
+            status("Watching notification for " + request.minutes + " minutes")
+        } else if (request.mode == MonitorCommand.Mode.NOTIFICATION) {
+            status("Monitoring unavailable: enable notification access"); bell.ring()
+        } else {
+            monitor.start(snapshot.packageName,request.label,request.minutes)
+            status("Monitoring foreground completion for " + request.minutes + " minutes")
+        }
     }
     fun disconnectPlanner() { plannerSession?.close(); plannerSession = null; companionOverlay?.show() }
-    fun cancelAll() { DownloadMonitorService.cancel(); monitor.stop(); plannerSession?.cancel(); stop("Stopped by user"); companionOverlay?.setMood(RobotView.Mood.IDLE); companionOverlay?.show() }
+    fun cancelAll() { stopMonitoring(); plannerSession?.cancel(); stop("Stopped by user"); companionOverlay?.setMood(RobotView.Mood.IDLE); companionOverlay?.show() }
     fun configurePlanner(endpoint: String, model: String, key: String) {
         disconnectPlanner()
         plannerSession = PlannerSession(TaskEngine(ScreenController(this), AppLauncher(this)), RemotePlanner(endpoint,model,key),
@@ -115,10 +138,11 @@ class IrisService : AccessibilityService() {
         if (command.isEmpty() || command.length > 10000) return
         stop("")
         plannerSession?.cancel()
-        monitor.stop()
-        DownloadMonitorService.cancel()
+        stopMonitoring()
         val launcher = AppLauncher(this)
+        val watch = MonitorCommand.parse(command)
         when {
+            watch != null -> startMonitoring(watch)
             command.startsWith("routine task ",true) -> {
                 val goal = command.substring(13).trim()
                 val session = plannerSession
@@ -156,8 +180,6 @@ class IrisService : AccessibilityService() {
             command.equals("inspect file",true) -> {
                 startActivity(android.content.Intent(this,FileActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-            command.startsWith("watch notification ",true) -> watchNotification(command.substring(19).trim())
-            command.startsWith("watch ",true) -> watchCompletion(command.substring(6).trim())
             command.startsWith("open ",true) && launcher.resolve(command.substring(5)) != null -> {
                 if (launcher.open(command.substring(5))) status("App launch requested")
                 else { status("App launch blocked"); bell.ring() }
@@ -175,14 +197,14 @@ class IrisService : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
         companionOverlay?.hide()
-        companionOverlay = CompanionOverlay(this, ::submitCommand, ::cancelAll) { plannerSession?.progress() ?: "No AI task" }
+        companionOverlay = CompanionOverlay(this, ::submitCommand, ::cancelAll) { prefs.getString("last_status","Ready").orEmpty() + "\n" + (plannerSession?.progress() ?: "No AI task") }
         runCatching { companionOverlay?.show() }
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (started && event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName?.toString() != "com.openai.chatgpt") stop("Window changed")
     }
     override fun onInterrupt() { cancelAll(); status("Interrupted") }
-    override fun onDestroy() { handler.removeCallbacksAndMessages(null); DownloadMonitorService.cancel(); monitor.stop(); plannerSession?.close(); plannerSession = null; companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
+    override fun onDestroy() { handler.removeCallbacksAndMessages(null); stopMonitoring(); plannerSession?.close(); plannerSession = null; companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
     fun armDiagnostics() {
         stop("")
         val b = Button(this).apply {
