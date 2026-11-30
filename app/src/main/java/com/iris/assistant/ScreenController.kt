@@ -9,7 +9,7 @@ import android.view.accessibility.AccessibilityNodeInfo as Node
 
 /** In-memory observations only. Never include password fields. */
 class ScreenController(private val service: AccessibilityService) {
-    data class Element(val index: Int, val role: String, val label: String, val clickable: Boolean, val editable: Boolean, val scrollable: Boolean, val canCopy: Boolean = false, val canPaste: Boolean = false, val canScrollForward: Boolean = false, val canScrollBackward: Boolean = false, val textDigest: String? = null)
+    data class Element(val index: Int, val role: String, val label: String, val clickable: Boolean, val editable: Boolean, val scrollable: Boolean, val canCopy: Boolean = false, val canPaste: Boolean = false, val canScrollForward: Boolean = false, val canScrollBackward: Boolean = false, val textDigest: String? = null, val clickTarget: Int? = null, val resourceId: String = "", val bounds: String = "", val longClickable: Boolean = false)
     data class Snapshot(val packageName: String, val windowId: Int, val elements: List<Element>)
     private fun available(): Boolean {
         val lock = service.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
@@ -33,25 +33,52 @@ class ScreenController(private val service: AccessibilityService) {
         fun digest(text: String): String = java.security.MessageDigest.getInstance("SHA-256")
             .digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
     }
-    private fun describe(n: Node, i: Int) = Element(i, n.className?.toString().orEmpty(),
-        (n.contentDescription ?: n.text ?: "").toString().take(500), n.isClickable, n.isEditable, n.isScrollable, n.actionList.any { it.id == Node.ACTION_COPY }, n.isEditable && n.actionList.any { it.id == Node.ACTION_PASTE }, n.actionList.any { it.id == Node.ACTION_SCROLL_FORWARD }, n.actionList.any { it.id == Node.ACTION_SCROLL_BACKWARD }, if (n.isEditable) digest(n.text?.toString().orEmpty()) else null)
+    private fun rect(n: Node) = android.graphics.Rect().also { n.getBoundsInScreen(it) }
+    private fun clickTarget(n: Node, index: Int, all: List<Node>): Int? {
+        if (n.isClickable) return index
+        if (n.isEditable || (n.contentDescription ?: n.text).isNullOrBlank()) return null
+        val child = rect(n)
+        if (child.isEmpty) return null
+        var parent = n.parent
+        repeat(5) {
+            val candidate = parent ?: return null
+            if (candidate.isPassword || candidate.isEditable || !candidate.isEnabled || !candidate.isVisibleToUser) return null
+            if (candidate.isClickable) {
+                val outer = rect(candidate)
+                val target = all.indexOf(candidate)
+                return target.takeIf {
+                    it >= 0 && outer.contains(child) && outer.width() <= child.width()*3L &&
+                        outer.height() <= child.height()*3L
+                }
+            }
+            parent = candidate.parent
+        }
+        return null
+    }
+    private fun describe(n: Node, i: Int, all: List<Node>) = Element(i, n.className?.toString().orEmpty(),
+        (n.contentDescription ?: n.text ?: "").toString().take(500), n.isClickable, n.isEditable, n.isScrollable, n.actionList.any { it.id == Node.ACTION_COPY }, n.isEditable && n.actionList.any { it.id == Node.ACTION_PASTE }, n.actionList.any { it.id == Node.ACTION_SCROLL_FORWARD }, n.actionList.any { it.id == Node.ACTION_SCROLL_BACKWARD }, if (n.isEditable) digest(n.text?.toString().orEmpty()) else null,
+        clickTarget(n,i,all),n.viewIdResourceName.orEmpty().take(200),rect(n).flattenToString(),n.isLongClickable)
     fun observe(): Snapshot? {
         if (!available()) return null
         val root = service.rootInActiveWindow ?: return null
         val pkg = root.packageName?.toString() ?: return null
         if (pkg == service.packageName || pkg == "com.android.systemui") return null
-        return Snapshot(pkg, root.windowId, nodes(root).mapIndexed { i,n -> describe(n,i) })
+        return Snapshot(pkg, root.windowId, nodes(root).let { all -> all.mapIndexed { i,n -> describe(n,i,all) } })
     }
     private fun target(snapshot: Snapshot, index: Int): Node? {
         if (!available()) return null
         val root = service.rootInActiveWindow ?: return null
         if (root.packageName?.toString() != snapshot.packageName || root.windowId != snapshot.windowId) return null
         val current = nodes(root)
-        if (current.mapIndexed { i,n -> describe(n,i) } != snapshot.elements) return null
+        if (current.mapIndexed { i,n -> describe(n,i,current) } != snapshot.elements) return null
         return current.getOrNull(index)
     }
-    fun click(snapshot: Snapshot, index: Int): Boolean =
-        target(snapshot,index)?.takeIf { it.isClickable }?.performAction(Node.ACTION_CLICK) == true
+    fun click(snapshot: Snapshot, index: Int): Boolean {
+        val resolved = ControlPolicy.clickIndex(snapshot,index) ?: return false
+        return target(snapshot,resolved)?.takeIf { it.isClickable }?.performAction(Node.ACTION_CLICK) == true
+    }
+    fun longPress(snapshot: Snapshot, index: Int): Boolean =
+        target(snapshot,index)?.takeIf { it.isLongClickable && !it.isPassword }?.performAction(Node.ACTION_LONG_CLICK) == true
     fun type(snapshot: Snapshot, index: Int, text: String): Boolean {
         val n = target(snapshot,index)?.takeIf { it.isEditable && !it.isPassword } ?: return false
         if (text.length > 10000) return false
