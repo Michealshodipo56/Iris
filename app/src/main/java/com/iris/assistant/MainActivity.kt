@@ -15,7 +15,28 @@ class MainActivity : Activity() {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32,48,32,32) }
         fun label(s: String) { layout.addView(TextView(this).apply { text = s; textSize = 17f; setPadding(0,12,0,12) }) }
         fun button(s: String, action: () -> Unit) { layout.addView(Button(this).apply { text = s; setOnClickListener { action() } }) }
-        label("IRIS • Conversation supervisor")
+        label("IRIS • Device assistant")
+        button("Configure AI provider") {
+            val fields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24,12,24,12) }
+            val endpoint = EditText(this).apply { hint = "HTTPS chat completions endpoint" }
+            val model = EditText(this).apply { hint = "Model identifier" }
+            val key = EditText(this).apply { hint = "API key (session only)"; inputType = 129 }
+            val consent = CheckBox(this).apply { text = "Allow visible screen labels and task instructions to be sent to this provider during AI tasks" }
+            listOf(endpoint,model,key,consent).forEach { fields.addView(it) }
+            android.app.AlertDialog.Builder(this).setTitle("AI provider").setView(fields)
+                .setNegativeButton("Cancel",null).setPositiveButton("Enable") { _, _ ->
+                    val service = IrisService.instance
+                    val url = runCatching { java.net.URL(endpoint.text.toString().trim()) }.getOrNull()
+                    if (service == null || !consent.isChecked || url == null || url.protocol != "https" || url.userInfo != null || model.text.isBlank()) {
+                        Toast.makeText(this,"Enable accessibility, enter a valid HTTPS endpoint and model, and approve screen sharing.",Toast.LENGTH_LONG).show()
+                    } else {
+                        service.configurePlanner(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString())
+                        key.text.clear()
+                        Toast.makeText(this,"Provider configured for this service session",Toast.LENGTH_SHORT).show()
+                    }
+                }.show()
+        }
+        button("Disconnect AI provider") { IrisService.instance?.disconnectPlanner() }
         label("Last session: " + getSharedPreferences("iris_status", MODE_PRIVATE).getString("last_status", "Not started"))
         label("Enable accessibility, open your chosen ChatGPT conversation, then start a bounded session. Keep the phone unlocked. Iris stops on uncertain controls or limits.")
         val prompt = EditText(this).apply { setText("Continue the remaining implementation. Report completion or blockers. End your response with IRIS_DONE if complete, or IRIS_BLOCKED if you cannot proceed."); hint = "Continuation prompt" }
@@ -58,7 +79,7 @@ class MainActivity : Activity() {
         button("Test attention bell") { bell.ring() }
         button("Silence bell") { bell.stop() }
         button("Stop Iris") { IrisService.instance?.stop("Stopped by user") }
-        label("Iris only accesses ChatGPT in this release. Screen content stays on device. No passwords, screenshots, or external model credentials are collected.")
+        label("Local controls work without a provider. AI tasks may transmit visible screen labels and instructions to your chosen provider only after consent. Avoid sensitive screens. Provider credentials are held in memory.")
         setContentView(ScrollView(this).apply { addView(layout) })
     }
 }
