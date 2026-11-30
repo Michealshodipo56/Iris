@@ -75,6 +75,7 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
     }
     fun token(): Long = generation
     fun isCurrent(token: Long): Boolean = !closed && generation == token
+    fun approvalDescription(action: TaskEngine.Action): String = engine.approvalDescription(action)
     fun canAutoNavigate(action: TaskEngine.Action): Boolean = routine && engine.canAutoNavigate(action)
     fun approve(): TaskEngine.State {
         val state = engine.approve()

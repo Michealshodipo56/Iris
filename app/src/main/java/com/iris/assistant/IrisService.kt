@@ -131,7 +131,7 @@ class IrisService : AccessibilityService() {
                         } else { status("AI task: " + result); bell.ring() }
                     }
                     if ((action is TaskEngine.Action.Open && AppLauncher(this).resolve(action.name) != null && !((getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked)) || session.canAutoNavigate(action)) execute()
-                    else { companionOverlay?.setMood(RobotView.Mood.WAITING); companionOverlay?.confirmAction(action.toString(), execute, { if (plannerSession === session && session.isCurrent(token)) session.cancel(); companionOverlay?.setMood(RobotView.Mood.IDLE) }) }
+                    else { companionOverlay?.setMood(RobotView.Mood.WAITING); companionOverlay?.confirmAction(session.approvalDescription(action), execute, { if (plannerSession === session && session.isCurrent(token)) session.cancel(); companionOverlay?.setMood(RobotView.Mood.IDLE) }) }
                 } else { status("AI task: " + state); bell.ring() }
             }, { error -> companionOverlay?.show(); status(error); Toast.makeText(this,error,Toast.LENGTH_LONG).show(); bell.ring() })
     }

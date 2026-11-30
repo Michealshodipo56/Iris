@@ -13,6 +13,45 @@ import kotlin.math.abs
 
 class CompanionOverlay(private val context: Context, private val submit: (String) -> Unit, private val stopTask: () -> Unit, private val progress: () -> String = { "No AI task" }) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val density = context.resources.displayMetrics.density
+    private fun dp(value: Int) = (value*density).toInt()
+    private fun rounded(color: Int, radius: Int, stroke: Int? = null) =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(color); cornerRadius = dp(radius).toFloat()
+            if (stroke != null) setStroke(dp(1),stroke)
+        }
+    private fun panel() = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(18),dp(16),dp(18),dp(12))
+        background = rounded(0xfff7f9fc.toInt(),22,0xffd6e0ea.toInt())
+    }
+    private fun caption(value: String, size: Float = 14f) = TextView(context).apply {
+        text = value; textSize = size; setTextColor(0xff26384e.toInt())
+        setPadding(0,dp(5),0,dp(7))
+    }
+    private fun actionButton(value: String, primary: Boolean, run: () -> Unit) =
+        Button(context).apply {
+            text = value; isAllCaps = false; textSize = 14f
+            setTextColor(if(primary) 0xffffffff.toInt() else 0xff26384e.toInt())
+            background = rounded(if(primary) 0xff26384e.toInt() else 0xffe4eaf2.toInt(),12)
+            minHeight=dp(44)
+            layoutParams = LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(7) }
+            setOnClickListener { run() }
+        }
+    private fun present(panel: LinearLayout, focus: Boolean) {
+        val dm=context.resources.displayMetrics
+        val scroll=android.widget.ScrollView(context).apply {
+            isFillViewport=false
+            addView(panel,android.widget.FrameLayout.LayoutParams(-1,-2))
+        }
+        val lp=params(focus).apply {
+            gravity=Gravity.CENTER; x=0; y=0
+            width=minOf(dp(360),(dm.widthPixels-dp(24)).coerceAtLeast(1))
+            height=-2
+            softInputMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        }
+        wm.addView(scroll,lp); view=scroll
+    }
     private var mood = RobotView.Mood.IDLE
     fun setMood(value: RobotView.Mood) { mood = value; (view as? RobotView)?.mood = value }
     private var view: android.view.View? = null
@@ -54,27 +93,37 @@ class CompanionOverlay(private val context: Context, private val submit: (String
     }
     private fun decision(message: String, yes: String, no: String, accept: () -> Unit, reject: () -> Unit) {
         hide()
-        val panel = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL; setPadding(20,20,20,20); setBackgroundColor(0xffe9edf5.toInt()) }
-        panel.addView(TextView(context).apply { text=message; setTextColor(0xff17223b.toInt()); maxWidth=600 })
-        panel.addView(Button(context).apply { text=yes; setOnClickListener { show(); accept() } })
-        panel.addView(Button(context).apply { text=no; setOnClickListener { show(); reject() } })
-        wm.addView(panel,params(false).apply { gravity=Gravity.CENTER; x=0; y=0 }); view=panel
+        val panel=panel()
+        panel.addView(caption("Iris • Your attention",18f))
+        panel.addView(caption(message))
+        panel.addView(actionButton(yes,true) { show(); accept() })
+        panel.addView(actionButton(no,false) { show(); reject() })
+        present(panel,false)
     }
     private fun expand() {
         hide()
-        val panel = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL; setPadding(20,20,20,20); setBackgroundColor(0xffe9edf5.toInt()) }
-        val title = TextView(context).apply { text="Iris — command panel"; setTextColor(0xff17223b.toInt()) }
-        val input = EditText(context).apply { hint="What should I do?"; minWidth=240; maxLines=4 }
-        panel.addView(title)
-        panel.addView(TextView(context).apply { text=progress(); setTextColor(0xff17223b.toInt()); maxWidth=600; maxLines=8 })
+        val panel=panel()
+        panel.addView(caption("Iris",23f))
+        panel.addView(caption(mood.name.lowercase().replaceFirstChar { it.uppercase() },13f))
+        panel.addView(caption(progress(),12f))
+        val input=EditText(context).apply {
+            hint="What should I do?"
+            textSize=16f
+            minLines=2; maxLines=4
+            setPadding(dp(12),dp(10),dp(12),dp(10))
+            background=rounded(0xffffffff.toInt(),12,0xffd6e0ea.toInt())
+        }
         panel.addView(input)
-        panel.addView(Button(context).apply { text="Submit"; setOnClickListener { val command=input.text.toString().trim(); if(command.isNotEmpty()) { show(); submit(command) } } })
-        panel.addView(Button(context).apply { text="Microphone"; setOnClickListener {
+        panel.addView(actionButton("Run task",true) {
+            val command=input.text.toString().trim()
+            if(command.isNotEmpty()) { show(); submit(command) }
+        })
+        panel.addView(actionButton("Speak a command",false) {
             show()
             runCatching { context.startActivity(android.content.Intent(context, VoiceActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        } })
-        panel.addView(Button(context).apply { text="Stop task"; setOnClickListener { stopTask(); show() } })
-        panel.addView(Button(context).apply { text="Collapse"; setOnClickListener { show() } })
-        wm.addView(panel,params(true).apply { gravity=Gravity.CENTER; x=0; y=0 }); view=panel
+        })
+        panel.addView(actionButton("Stop current task",false) { stopTask(); show() })
+        panel.addView(actionButton("Collapse",false) { show() })
+        present(panel,true)
     }
 }
