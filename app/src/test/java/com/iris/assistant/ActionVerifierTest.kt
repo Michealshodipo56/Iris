@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 
 class ActionVerifierTest {
     private fun snapshot(pkg: String = "example.app", label: String = "", window: Int = 1) =
-        ScreenController.Snapshot(pkg,window,listOf(ScreenController.Element(0,"EditText",label,true,true,false)))
+        ScreenController.Snapshot(pkg,window,listOf(ScreenController.Element(0,"EditText",label,true,true,false,textDigest=ScreenController.digest(label))))
     @Test fun openRequiresExpectedPackage() {
         val action = TaskEngine.Action.Open("Example")
         assertEquals(ActionVerifier.Result.VERIFIED,ActionVerifier.verify(action,null,snapshot(),"example.app"))
@@ -16,6 +16,21 @@ class ActionVerifierTest {
         assertEquals(ActionVerifier.Result.VERIFIED,ActionVerifier.verify(action,snapshot(),snapshot(label="hello")))
         assertEquals(ActionVerifier.Result.UNKNOWN,ActionVerifier.verify(action,snapshot(),snapshot(label="hello",window=2)))
         assertEquals(ActionVerifier.Result.UNKNOWN,ActionVerifier.verify(action,snapshot(label="hello"),snapshot(label="hello")))
+    }
+    @Test fun verifiesLongTextWithoutRelyingOnTruncatedLabel() {
+        val text = "a".repeat(2000)
+        val after = snapshot(label=text.take(500)).let {
+            it.copy(elements=listOf(it.elements[0].copy(textDigest=ScreenController.digest(text))))
+        }
+        assertEquals(ActionVerifier.Result.VERIFIED,ActionVerifier.verify(TaskEngine.Action.Type(0,text),snapshot(),after))
+    }
+    @Test fun routinePolicyRejectsUnexpectedControlsAndDirections() {
+        val list = ScreenController.Element(0,"android.widget.ListView","",false,false,true,canScrollForward=true)
+        val screen = ScreenController.Snapshot("example.app",1,listOf(list))
+        assertEquals(true,RoutinePolicy.allows(TaskEngine.Action.Scroll(0,true),screen))
+        assertEquals(false,RoutinePolicy.allows(TaskEngine.Action.Scroll(0,false),screen))
+        assertEquals(false,RoutinePolicy.allows(TaskEngine.Action.Click(0),screen))
+        assertEquals(false,RoutinePolicy.allows(TaskEngine.Action.Scroll(0,true),screen.copy(elements=listOf(list.copy(role="SeekBar")))))
     }
     @Test fun clickAndSwipeCannotBeVerifiedFromScreenChangeAlone() {
         assertEquals(ActionVerifier.Result.UNKNOWN,ActionVerifier.verify(TaskEngine.Action.Click(0),snapshot(),snapshot(label="new")))

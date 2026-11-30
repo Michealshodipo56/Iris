@@ -81,23 +81,34 @@ class IrisService : AccessibilityService() {
                     val token = session.token()
                     val execute: () -> Unit = execute@{
                         if (plannerSession !== session || !session.isCurrent(token)) return@execute
+                        companionOverlay?.setMood(RobotView.Mood.WORKING)
                         val expected = (action as? TaskEngine.Action.Open)?.let { AppLauncher(this).resolve(it.name) }
                         val before = ScreenController(this).observe()
                         val result = session.approve()
                         if (result == TaskEngine.State.VERIFYING) {
-                            handler.postDelayed({
-                                if (plannerSession === session && session.isCurrent(token)) {
-                                    val verified = ActionVerifier.verify(action, before, ScreenController(this).observe(), expected)
-                                    if (verified == ActionVerifier.Result.VERIFIED) session.verify(true)
-                                    else { companionOverlay?.setMood(RobotView.Mood.WAITING); companionOverlay?.verifyAction { success -> if (plannerSession === session && session.isCurrent(token)) session.verify(success) } }
+                            fun checkResult(attempt: Int) {
+                                if (plannerSession !== session || !session.isCurrent(token)) return
+                                val verified = ActionVerifier.verify(action,before,ScreenController(this).observe(),expected)
+                                if (verified == ActionVerifier.Result.VERIFIED) session.verify(true)
+                                else if (attempt < 3 && (action is TaskEngine.Action.Open || action is TaskEngine.Action.Type || action is TaskEngine.Action.Scroll)) {
+                                    handler.postDelayed({ checkResult(attempt+1) },1000)
+                                } else {
+                                    companionOverlay?.setMood(RobotView.Mood.WAITING)
+                                    companionOverlay?.verifyAction { success ->
+                                        if (plannerSession === session && session.isCurrent(token)) {
+                                            companionOverlay?.setMood(RobotView.Mood.WORKING)
+                                            session.verify(success)
+                                        }
+                                    }
                                 }
-                            }, 1000)
+                            }
+                            handler.postDelayed({ checkResult(1) },1000)
                         } else { status("AI task: " + result); bell.ring() }
                     }
-                    if (action is TaskEngine.Action.Open && AppLauncher(this).resolve(action.name) != null && !((getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked)) execute()
+                    if ((action is TaskEngine.Action.Open && AppLauncher(this).resolve(action.name) != null && !((getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked)) || session.canAutoNavigate(action)) execute()
                     else { companionOverlay?.setMood(RobotView.Mood.WAITING); companionOverlay?.confirmAction(action.toString(), execute, { if (plannerSession === session && session.isCurrent(token)) session.cancel(); companionOverlay?.setMood(RobotView.Mood.IDLE) }) }
                 } else { status("AI task: " + state); bell.ring() }
-            }, { error -> status(error); Toast.makeText(this,error,Toast.LENGTH_LONG).show(); bell.ring() })
+            }, { error -> companionOverlay?.show(); status(error); Toast.makeText(this,error,Toast.LENGTH_LONG).show(); bell.ring() })
     }
     private fun submitCommand(raw: String) {
         val command = raw.trim()
@@ -108,6 +119,20 @@ class IrisService : AccessibilityService() {
         DownloadMonitorService.cancel()
         val launcher = AppLauncher(this)
         when {
+            command.startsWith("routine task ",true) -> {
+                val goal = command.substring(13).trim()
+                val session = plannerSession
+                if (session == null || goal.isBlank()) { status("Routine task unavailable"); bell.ring() }
+                else {
+                    val token = session.token()
+                    companionOverlay?.confirmAction("Allow automatic scrolling in recognized lists for this task? Other screen actions still require approval.", {
+                        if (plannerSession === session && session.isCurrent(token)) {
+                            companionOverlay?.setMood(RobotView.Mood.WORKING)
+                            session.start(goal,routineNavigation = true)
+                        }
+                    }, { if (plannerSession === session && session.isCurrent(token)) session.cancel() })
+                }
+            }
             command.startsWith("visual task ",true) -> {
                 val goal = command.substring(12).trim()
                 val session = plannerSession

@@ -15,12 +15,21 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile private var generation = 0L
     private var busy = false
+    private var routine = false
+    private var timeout: Runnable? = null
     @Volatile private var closed = false
-    fun start(goal: String, image: String? = null, expected: ScreenController.Snapshot? = null) {
+    fun start(goal: String, image: String? = null, expected: ScreenController.Snapshot? = null, routineNavigation: Boolean = false) {
         check(!closed)
         cancel()
         engine.start(goal)
+        routine = routineNavigation
         if (image != null && engine.observe() != expected) { engine.cancel(); onError("Screen changed before visual planning"); return }
+        val token = generation
+        timeout = Runnable {
+            if (isCurrent(token) && engine.state in setOf(TaskEngine.State.RUNNING,TaskEngine.State.AWAITING_CONFIRMATION,TaskEngine.State.VERIFYING)) {
+                cancel(); onError("AI task timed out")
+            }
+        }.also { main.postDelayed(it,600000L) }
         request("Task started",image)
     }
     fun request(previous: String, image: String? = null) {
@@ -54,11 +63,12 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
     }
     fun token(): Long = generation
     fun isCurrent(token: Long): Boolean = !closed && generation == token
+    fun canAutoNavigate(action: TaskEngine.Action): Boolean = routine && engine.canAutoNavigate(action)
     fun approve(): TaskEngine.State = engine.approve()
     fun verify(success: Boolean) {
         if (engine.verified(success) == TaskEngine.State.RUNNING) request("Previous action verified")
         else if (engine.state == TaskEngine.State.BLOCKED) onError("Action verification failed")
     }
-    fun cancel() { generation++; busy = false; engine.cancel() }
+    fun cancel() { generation++; busy = false; routine = false; timeout?.let { main.removeCallbacks(it) }; timeout = null; engine.cancel() }
     fun close() { cancel(); closed = true; worker.shutdownNow() }
 }
