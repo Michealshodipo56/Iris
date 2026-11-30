@@ -108,6 +108,26 @@ class IrisService : AccessibilityService() {
         DownloadMonitorService.cancel()
         val launcher = AppLauncher(this)
         when {
+            command.startsWith("visual task ",true) -> {
+                val goal = command.substring(12).trim()
+                val session = plannerSession
+                val expected = ScreenController(this).observe()
+                if (session == null || expected == null || goal.isBlank() || android.os.Build.VERSION.SDK_INT < 30) {
+                    status("Visual task unavailable"); bell.ring()
+                } else {
+                    val token = session.token()
+                    companionOverlay?.confirmAction("Share ONE screenshot of the current display with your configured AI provider? Close sensitive content and notifications first.", {
+                        if (plannerSession === session && session.isCurrent(token)) {
+                            ScreenCapture.capture(this,expected) { image ->
+                                if (plannerSession === session && session.isCurrent(token)) {
+                                    if (image == null) { status("Screenshot failed or screen changed"); bell.ring() }
+                                    else { companionOverlay?.setMood(RobotView.Mood.WORKING); session.start(goal,image,expected) }
+                                }
+                            }
+                        }
+                    }, { session.cancel() })
+                }
+            }
             command.equals("inspect file",true) -> {
                 startActivity(android.content.Intent(this,FileActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             }
