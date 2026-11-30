@@ -54,6 +54,8 @@ class MainActivity : Activity() {
             return result == ActionResult.Completed
         }
         button("Open ChatGPT") { launchChat() }
+        button("Enable optional notification monitoring") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        label("Notification monitoring matches only the selected app and exact completion label; enable only if needed.")
         button("Enable accessibility") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         button("Open ChatGPT and arm Iris") {
             val service = IrisService.instance
