@@ -13,6 +13,8 @@ import kotlin.math.abs
 
 class CompanionOverlay(private val context: Context, private val submit: (String) -> Unit, private val stopTask: () -> Unit) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private var mood = RobotView.Mood.IDLE
+    fun setMood(value: RobotView.Mood) { mood = value; (view as? RobotView)?.mood = value }
     private var view: android.view.View? = null
     private var x = 12
     private var y = 180
@@ -23,7 +25,7 @@ class CompanionOverlay(private val context: Context, private val submit: (String
     fun hide() { view?.let { runCatching { wm.removeView(it) } }; view = null }
     fun show() {
         hide()
-        val b = RobotView(context).apply { setOnClickListener { expand() } }
+        val b = RobotView(context).apply { mood = this@CompanionOverlay.mood; setOnClickListener { expand() } }
         val lp = params(false)
         var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
         b.setOnTouchListener { v, e ->
