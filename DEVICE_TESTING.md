@@ -30,3 +30,9 @@ The JVM integration suite uses deterministic device doubles to exercise a ChatGP
 - Start a voice command, then cancel Iris before its deferred submission. The old command must not run.
 - Start ChatGPT supervision or diagnostics while a general task is active. The previous interactive session must stop before the new one starts.
 - An explicitly armed notification watch may remain active with the screen off; interactive device actions must not run.
+
+## Dual-channel monitoring checks
+- Enter `notify me when "Download complete" for 15 minutes` in a disposable target app. When notification access is enabled, both screen and notification matching are armed. Without access, only the screen channel runs.
+- Trigger the exact label on both channels: expect one bell and termination of both watches.
+- Replace a watch before the old notification arrives: the old callback must not complete the new watch.
+- Confirm timeout, cancellation and malformed duration rejection. Foreground matching requires the target app visible; notification delivery may be delayed by Android background restrictions. Neither channel survives process termination.

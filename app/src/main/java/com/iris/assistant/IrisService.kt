@@ -76,46 +76,55 @@ class IrisService : AccessibilityService() {
     private var matchedScroll = false
     private var notificationTimeout: Runnable? = null
     private var monitoringNotification = false
+    private var monitoringActive = false
+    private var monitorDeadline = 0L
     private var monitorGeneration = 0L
     private val monitor by lazy { ScreenMonitor(ScreenController(this)) { message ->
-        status(message); Toast.makeText(this,message,Toast.LENGTH_LONG).show(); bell.ring()
+        finishMonitoring(message)
     } }
     private fun stopMonitoring() {
         monitorGeneration++
+        monitoringActive = false
         monitoringNotification = false
+        monitorDeadline = 0L
         notificationTimeout?.let { handler.removeCallbacks(it) }
         notificationTimeout = null
         DownloadMonitorService.cancel()
         monitor.stop()
     }
+    private fun finishMonitoring(message: String) {
+        if (!monitoringActive) return
+        val finalMessage = if (SystemClock.elapsedRealtime() >= monitorDeadline) "Monitoring timed out" else message
+        stopMonitoring()
+        status(finalMessage)
+        Toast.makeText(this,finalMessage,Toast.LENGTH_LONG).show()
+        bell.ring()
+    }
     fun notifyMonitoredCompletion(token: Long) {
         handler.post {
             if (!monitoringNotification || token != monitorGeneration) return@post
-            stopMonitoring()
-            status("Monitored notification matched")
-            Toast.makeText(this,"Monitored notification matched",Toast.LENGTH_LONG).show()
-            bell.ring()
+            finishMonitoring("Monitored notification matched")
         }
     }
     private fun startMonitoring(request: MonitorCommand.Request) {
         stopMonitoring()
         val snapshot = ScreenController(this).observe()
         if (snapshot == null) { status("Monitoring unavailable: open target application"); bell.ring(); return }
-        if (request.mode != MonitorCommand.Mode.SCREEN &&
-            DownloadMonitorService.arm(snapshot.packageName,request.label,request.minutes,monitorGeneration)) {
-            monitoringNotification = true
-            notificationTimeout = Runnable {
-                stopMonitoring()
-                status("Monitoring timed out")
-                bell.ring()
-            }.also { handler.postDelayed(it,request.minutes*60000L) }
-            status("Watching notification for " + request.minutes + " minutes")
-        } else if (request.mode == MonitorCommand.Mode.NOTIFICATION) {
-            status("Monitoring unavailable: enable notification access"); bell.ring()
-        } else {
-            monitor.start(snapshot.packageName,request.label,request.minutes)
-            status("Monitoring foreground completion for " + request.minutes + " minutes")
+        val token = monitorGeneration
+        val notificationReady = request.mode != MonitorCommand.Mode.SCREEN &&
+            DownloadMonitorService.arm(snapshot.packageName,request.label,request.minutes,token)
+        val channels = MonitorChannels.resolve(request.mode,notificationReady)
+        if (!channels.screen && !channels.notification) {
+            status("Monitoring unavailable: enable notification access"); bell.ring(); return
         }
+        monitoringActive = true
+        monitoringNotification = channels.notification
+        monitorDeadline = SystemClock.elapsedRealtime() + request.minutes*60000L
+        notificationTimeout = Runnable {
+            if (token == monitorGeneration) finishMonitoring("Monitoring timed out")
+        }.also { handler.postDelayed(it,request.minutes*60000L) }
+        status("Monitoring " + channels.description() + " for " + request.minutes + " minutes")
+        if (channels.screen) monitor.start(snapshot.packageName,request.label,request.minutes)
     }
     fun disconnectPlanner() { commandFence.advance(); expectedScroll = null; matchedScroll = false; plannerSession?.close(); plannerSession = null; companionOverlay?.show() }
     fun cancelAll() { commandFence.advance(); expectedScroll = null; matchedScroll = false; stopMonitoring(); plannerSession?.cancel(); stop("Stopped by user"); companionOverlay?.setMood(RobotView.Mood.IDLE); companionOverlay?.show() }
