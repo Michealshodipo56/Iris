@@ -26,3 +26,6 @@ Removed ChatGPT-only accessibility package filter, added launcher-intent package
 
 ## Task execution foundation
 TaskEngine defines typed universal actions, a 40-step bound, explicit approval for every action in this initial conservative policy, cancellation, and separate verification state. It is not wired to the UI or a model yet; completion verification must be supplied by the future planner. No autonomous task execution is claimed. Build verification pending.
+
+## Planner contract
+Planner.kt defines a provider-independent suspend interface and bounded JSON action decoder. TaskEngine now retains the explicit goal and requires confirmation of proposed completion. No provider network connection or autonomous loop is implemented yet. CI pending.
