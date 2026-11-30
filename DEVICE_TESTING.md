@@ -21,3 +21,6 @@ Build success alone is not device validation. Use a disposable test account and 
 | Gmail draft | Compose a test draft; confirm separately before any external send |
 
 Record device model, Android version, APK build, actual outcome and reproduction steps. Do not claim full autonomy until cross-app flows are verified. Emulator smoke tests currently exercise app startup, settings, provider dialog cancellation and document navigation only.
+
+## Automated task-engine integration
+The JVM integration suite uses deterministic device doubles to exercise a ChatGPT-like application → terminal-like application → original application sequence. It verifies approval and verification state transitions, single dispatch, cancellation, stale-screen recovery, and failure handling. This tests the task engine, not the actual ChatGPT or Termux interfaces. The Android emulator suite verifies startup, settings, document navigation and decoder behavior. Real application testing remains a release gate.
