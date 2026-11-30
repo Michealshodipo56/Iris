@@ -83,13 +83,13 @@ class IrisService : AccessibilityService() {
                         if (plannerSession !== session || !session.isCurrent(token)) return@execute
                         val expected = (action as? TaskEngine.Action.Open)?.let { AppLauncher(this).resolve(it.name) }
                         val before = ScreenController(this).observe()
-                        val result = session?.approve()
+                        val result = session.approve()
                         if (result == TaskEngine.State.VERIFYING) {
                             handler.postDelayed({
                                 if (plannerSession === session && session.isCurrent(token)) {
                                     val verified = ActionVerifier.verify(action, before, ScreenController(this).observe(), expected)
-                                    if (verified == ActionVerifier.Result.VERIFIED) session?.verify(true)
-                                    else companionOverlay?.verifyAction { success -> if (plannerSession === session && session.isCurrent(token)) session?.verify(success) }
+                                    if (verified == ActionVerifier.Result.VERIFIED) session.verify(true)
+                                    else { companionOverlay?.setMood(RobotView.Mood.WAITING); companionOverlay?.verifyAction { success -> if (plannerSession === session && session.isCurrent(token)) session.verify(success) } }
                                 }
                             }, 1000)
                         } else { status("AI task: " + result); bell.ring() }
