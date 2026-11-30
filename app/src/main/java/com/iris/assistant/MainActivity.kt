@@ -82,6 +82,7 @@ class MainActivity : Activity() {
         button("Test attention bell") { bell.ring() }
         button("Silence bell") { bell.stop() }
         button("Stop Iris") { IrisService.instance?.cancelAll() }
+        label("Visual tasks: enter Visual task followed by your goal in the companion. Android 11+ and a vision-capable provider required. Each screenshot requires separate approval and may include sensitive visible information.")
         label("Local controls work without a provider. AI tasks may transmit visible screen labels and instructions to your chosen provider only after consent. Avoid sensitive screens. Provider credentials are held in memory.")
         setContentView(ScrollView(this).apply { addView(layout) })
     }
