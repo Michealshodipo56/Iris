@@ -11,7 +11,7 @@ import kotlin.math.sin
 class RobotView(context: Context): View(context) {
     enum class Mood { IDLE, WORKING, WAITING, DONE, BLOCKED }
     var mood = Mood.IDLE
-        set(value) { field = value; invalidate() }
+        set(value) { field = value; contentDescription = "Iris: " + value.name.lowercase() + ". Open commands"; invalidate() }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
     init { isClickable = true; contentDescription = "Open Iris commands" }
@@ -46,6 +46,6 @@ class RobotView(context: Context): View(context) {
         canvas.drawLine(36f,18f,36f,10f,paint)
         canvas.drawCircle(36f,8f,4f,paint)
         canvas.restore()
-        if (isShown) postInvalidateDelayed(50)
+        if (isShown && isAttachedToWindow) postInvalidateDelayed(if (mood == Mood.IDLE) 100L else 50L)
     }
 }
