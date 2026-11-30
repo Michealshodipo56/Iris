@@ -65,6 +65,10 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         val input = EditText(context).apply { hint="What should I do?"; minWidth=240; maxLines=4 }
         panel.addView(title); panel.addView(input)
         panel.addView(Button(context).apply { text="Submit"; setOnClickListener { val command=input.text.toString().trim(); if(command.isNotEmpty()) { show(); submit(command) } } })
+        panel.addView(Button(context).apply { text="Microphone"; setOnClickListener {
+            show()
+            runCatching { context.startActivity(android.content.Intent(context, VoiceActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        } })
         panel.addView(Button(context).apply { text="Stop task"; setOnClickListener { stopTask(); show() } })
         panel.addView(Button(context).apply { text="Collapse"; setOnClickListener { show() } })
         wm.addView(panel,params(true).apply { gravity=Gravity.CENTER; x=0; y=0 }); view=panel
