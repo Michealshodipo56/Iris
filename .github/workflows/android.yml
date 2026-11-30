@@ -35,7 +35,7 @@ jobs:
       - run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug
         env:
           IRIS_VERSION_CODE: ${{ github.run_number }}
-          IRIS_KEYSTORE_PASSWORD: ${{ secrets.IRIS_KEYSTORE_PASSWORD }}
+          IRIS_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.IRIS_KEYSTORE_PASSWORD || '' }}
       - name: Verify APK signature and record build identity
         shell: bash
         run: |
