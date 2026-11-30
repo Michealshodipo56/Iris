@@ -79,6 +79,7 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
             })
         }
     }
+    fun isActive(): Boolean = engine.state in setOf(TaskEngine.State.RUNNING,TaskEngine.State.AWAITING_CONFIRMATION,TaskEngine.State.VERIFYING)
     fun token(): Long = generation
     fun isCurrent(token: Long): Boolean = !closed && generation == token
     fun approvalDescription(action: TaskEngine.Action): String = engine.approvalDescription(action)
