@@ -17,3 +17,6 @@ See VISION.md: Iris is a general-purpose floating Android assistant, text-only, 
 
 ## Latest product clarification (supersedes earlier text-only input)
 Iris accepts typed commands and optional push-to-talk speech recognition, but never speaks. A draggable corner robot expands into the command panel. A distinctive bell signals meaningful completion, monitoring events or required attention. Universal screen-driven control across apps is the primary architecture; app-specific adapters are optional. See VISION.md. These are requirements, not completed features.
+
+## Universal controller foundation
+ScreenController.kt provides in-memory screen snapshots, indexed click/type/scroll, back and home. It rejects stale snapshots, locked devices and password fields. It is not yet connected to an AI planner. Existing accessibility package filtering must be reviewed before cross-app validation. CompanionOverlay is a prototype text panel, not final robot. Signing requires private secrets. CI/device verification pending.
