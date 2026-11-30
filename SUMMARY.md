@@ -35,3 +35,6 @@ RemotePlanner supports caller-configured HTTPS OpenAI-compatible chat completion
 
 ## Planner session coordinator
 PlannerSession runs model requests on a worker thread and returns proposals to the main thread, invalidates late results after cancellation, and requests the next action only after verification. UI approval, provider configuration and concrete verification remain to be wired. CI not verified.
+
+## Integrated AI prototype
+Provider settings are session-only and consent gated. Voice commands use Android speech recognition. AI task UI supports approval and manual verification; app launches and supported text entry have automatic postcondition checks. Resolved app launches during an authorized AI task no longer require separate approval; other actions still do. CI and physical testing remain pending.
