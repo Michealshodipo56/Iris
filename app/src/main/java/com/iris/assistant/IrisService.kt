@@ -57,6 +57,18 @@ class IrisService : AccessibilityService() {
                 } else { status("AI task: " + state); bell.ring() }
             }, { error -> status(error); Toast.makeText(this,error,Toast.LENGTH_LONG).show(); bell.ring() })
     }
+    fun submitVoice(command: String) {
+        handler.postDelayed({
+            if (command.startsWith("open ", ignoreCase = true)) {
+                val lock = getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager
+                if (!lock.isKeyguardLocked && AppLauncher(this).open(command.substring(5))) status("App launch requested")
+                else { status("App launch blocked"); bell.ring() }
+            } else if (plannerSession != null) {
+                stop("")
+                plannerSession?.start(command)
+            } else { status("Configure AI provider first"); bell.ring() }
+        }, 800)
+    }
     override fun onServiceConnected() {
         instance = this
         companionOverlay = CompanionOverlay(this, { command ->
