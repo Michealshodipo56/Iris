@@ -36,6 +36,7 @@ class MainActivity : Activity() {
                     }
                 }.show()
         }
+        button("Inspect a document") { startActivity(Intent(this,FileActivity::class.java)) }
         button("Disconnect AI provider") { IrisService.instance?.disconnectPlanner() }
         label("Last session: " + getSharedPreferences("iris_status", MODE_PRIVATE).getString("last_status", "Not started"))
         label("Enable accessibility, open your chosen ChatGPT conversation, then start a bounded session. Keep the phone unlocked. Iris stops on uncertain controls or limits.")
