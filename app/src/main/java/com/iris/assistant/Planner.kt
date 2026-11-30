@@ -25,6 +25,7 @@ object ActionDecoder {
             "click" -> TaskEngine.Action.Click(index())
             "type" -> TaskEngine.Action.Type(index(), string("text", 10000))
             "scroll" -> TaskEngine.Action.Scroll(index(), json.get("forward") as Boolean)
+            "swipe" -> TaskEngine.Action.Swipe(string("direction", 5).also { require(it in setOf("up","down","left","right")) })
             "back" -> TaskEngine.Action.Back
             "home" -> TaskEngine.Action.Home
             "finish" -> TaskEngine.Action.Finish
