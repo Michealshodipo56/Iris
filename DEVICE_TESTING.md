@@ -41,3 +41,10 @@ The JVM integration suite uses deterministic device doubles to exercise a ChatGP
 - Open the floating panel during a monitoring session and confirm its status updates without closing it. Collapse the panel and verify refresh stops.
 - Rotate the device and reopen the robot; the floating control must remain on screen. Test long task reports and the keyboard on a small screen; approval and cancellation buttons must remain reachable by scrolling.
 - Confirm that expanding the panel during an interactive task does not cause an unintended action. Real accessibility overlay behavior still requires device validation.
+
+## Reviewable approvals (next update)
+- When Iris requests approval, select Review underlying screen. No action may be dispatched by that button.
+- Tap the floating robot to reopen the same approval; choose Cancel and confirm the task stops.
+- Repeat, change the underlying screen before approving, and verify the task replans or blocks rather than acting on the old screen.
+- Confirm a waiting approval or manual verification rings the attention bell only once when presented; reopening the same decision must not ring again. Accepting or rejecting stops the chime.
+- Lock the phone while a decision is collapsed, unlock, and verify the old decision cannot be reopened.
