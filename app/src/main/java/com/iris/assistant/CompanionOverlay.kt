@@ -77,6 +77,8 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         moodLabel?.text = moodText()
     }
     private fun moodText() = mood.name.lowercase().replaceFirstChar { it.uppercase() }
+    private data class Decision(val message: String,val yes: String,val no: String,val accept: () -> Unit,val reject: () -> Unit)
+    private var pendingDecision: Decision? = null
     private var view: android.view.View? = null
     private var x = 12
     private var y = 180
@@ -84,14 +86,22 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         if (focus) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
         PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.LEFT; this.x = this@CompanionOverlay.x; this.y = this@CompanionOverlay.y }
-    fun hide() {
+    fun hide() { pendingDecision = null; detach() }
+    private fun detach() {
         handler.removeCallbacks(refresh)
         moodLabel = null; progressLabel = null
         view?.let { runCatching { wm.removeView(it) } }; view = null
     }
     fun show() {
-        hide()
-        val b = RobotView(context).apply { mood = this@CompanionOverlay.mood; setOnClickListener { expand() } }
+        pendingDecision = null
+        renderRobot()
+    }
+    private fun renderRobot() {
+        detach()
+        val b = RobotView(context).apply {
+            mood = this@CompanionOverlay.mood
+            setOnClickListener { pendingDecision?.let { renderDecision(it) } ?: expand() }
+        }
         val dm = context.resources.displayMetrics
         x = x.coerceIn(0,(dm.widthPixels-dp(72)).coerceAtLeast(0))
         y = y.coerceIn(0,(dm.heightPixels-dp(72)).coerceAtLeast(0))
@@ -122,12 +132,25 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         decision("Did the previous action achieve its intended result?", "Yes", "No", { result(true) }, { result(false) })
     }
     private fun decision(message: String, yes: String, no: String, accept: () -> Unit, reject: () -> Unit) {
-        hide()
+        val request = Decision(message,yes,no,accept,reject)
+        pendingDecision = request
+        renderDecision(request)
+    }
+    private fun renderDecision(request: Decision) {
+        if (pendingDecision !== request) return
+        detach()
         val panel=panel()
         panel.addView(caption("Iris • Your attention",18f))
-        panel.addView(caption(message))
-        panel.addView(actionButton(yes,true) { show(); accept() })
-        panel.addView(actionButton(no,false) { show(); reject() })
+        panel.addView(caption(request.message).apply { setTextIsSelectable(true) })
+        panel.addView(actionButton("Review underlying screen",false) {
+            if (pendingDecision === request) renderRobot()
+        })
+        panel.addView(actionButton(request.yes,true) {
+            if (pendingDecision === request) { show(); request.accept() }
+        })
+        panel.addView(actionButton(request.no,false) {
+            if (pendingDecision === request) { show(); request.reject() }
+        })
         present(panel,false)
     }
     private fun expand() {
