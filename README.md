@@ -4,11 +4,11 @@ Android floating AI companion for user-directed device tasks. Iris combines text
 
 ## Current status
 
-Prototype for Android 8+ (visual tasks and editor submission require Android 11+). Android compilation, lint, unit tests and Android 13 emulator smoke tests passed in [CI run 46475264066](https://github.com/Michealshodipo56/Iris-/actions/runs/46475264066). Real-app automation, including ChatGPT and Termux, remains unverified. The task engine requires approval for consequential actions and stops on uncertain execution.
+Prototype for Android 8+ (visual tasks and editor submission require Android 11+). Android compilation, lint, unit tests and Android 13 emulator smoke tests passed in [CI run 46478177066](https://github.com/Michealshodipo56/Iris-/actions/runs/46478177066). Real-app automation, including ChatGPT and Termux, remains unverified. The task engine requires approval for consequential actions and stops on uncertain execution.
 
 ## Install and try
 
-1. Download the [validated APK archive](https://github.com/Michealshodipo56/Iris-/actions/runs/46475264066/artifacts/15405910541), extract and install. Development signing may require uninstalling an older incompatible build; uninstalling removes app data.
+1. Download the [validated APK archive](https://github.com/Michealshodipo56/Iris-/actions/runs/46478177066/artifacts/15405633228), extract and install. Development signing may require uninstalling an older incompatible build; uninstalling removes app data.
 2. Enable Iris in Android Accessibility settings. Respect device restrictions and keep the device unlocked during interactive tasks.
 3. Tap the floating robot. Try `open Calculator` (use the exact installed application name).
 4. Configure a compatible HTTPS chat-completions provider in Iris settings for AI planning. Read the screen-sharing consent; API credentials are session-only.
@@ -28,4 +28,4 @@ gradle testDebugUnitTest lintDebug assembleDebug
 gradle connectedDebugAndroidTest
 ```
 
-GitHub Actions publishes build artifacts and emulator reports. A private signing key is required for stable APK upgrades.
+GitHub Actions publishes build artifacts and emulator reports. A private signing key is required for stable APK upgrades. See [release checklist](RELEASE_CHECKLIST.md) for signing setup, build evidence and physical-device acceptance gates.
