@@ -16,6 +16,7 @@ object ScrollEvidence {
         if (event.pkg != expected.pkg || event.window != expected.window || event.role != expected.role ||
             event.resourceId != expected.resourceId || event.bounds != expected.bounds ||
             event.time < expected.start || event.time - expected.start > 4000L) return false
+        if (event.dx == -1 || event.dy == -1) return false
         // A negative delta means reverse motion. Missing or mixed direction is inconclusive.
         return if (expected.forward) (event.dx > 0 || event.dy > 0) && event.dx >= 0 && event.dy >= 0
             else (event.dx < 0 || event.dy < 0) && event.dx <= 0 && event.dy <= 0
