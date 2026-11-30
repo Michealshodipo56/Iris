@@ -12,9 +12,12 @@ class AppLauncher(private val context: Context) {
             App(it.loadLabel(pm).toString(), it.activityInfo.packageName)
         }.distinct().sortedBy { it.name.lowercase() }
     }
-    fun open(name: String): Boolean {
+    fun resolve(name: String): String? {
         val matches = installed().filter { it.name.equals(name.trim(), true) || it.packageName.equals(name.trim(), true) }.map { it.packageName }.distinct()
-        val pkg = matches.singleOrNull() ?: return false
+        return matches.singleOrNull()
+    }
+    fun open(name: String): Boolean {
+        val pkg = resolve(name) ?: return false
         val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
         return runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)
     }
