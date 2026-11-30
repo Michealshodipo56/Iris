@@ -17,6 +17,25 @@ class IrisService : AccessibilityService() {
     companion object { var instance: IrisService? = null; private set }
     private val handler = Handler(Looper.getMainLooper())
     private val supervisorHandler = Handler(Looper.getMainLooper())
+    private val commandFence = SessionFence()
+    private var receiverRegistered = false
+    private fun deviceAvailable(): Boolean {
+        val keyguard = getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager
+        val power = getSystemService(POWER_SERVICE) as android.os.PowerManager
+        return !keyguard.isKeyguardLocked && power.isInteractive
+    }
+    private val screenOffReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+            if (intent?.action != android.content.Intent.ACTION_SCREEN_OFF) return
+            commandFence.advance()
+            val wasInteractive = active || plannerSession?.isActive() == true
+            plannerSession?.cancel()
+            expectedScroll = null; matchedScroll = false
+            stop(if (active) "Device screen off; session stopped" else "")
+            companionOverlay?.show()
+            if (wasInteractive) status("Interactive task stopped: device screen off")
+        }
+    }
     private val bell by lazy { BellAlert(this) }
     private var policy = Supervisor()
     private var prompt = ""
@@ -98,8 +117,8 @@ class IrisService : AccessibilityService() {
             status("Monitoring foreground completion for " + request.minutes + " minutes")
         }
     }
-    fun disconnectPlanner() { expectedScroll = null; matchedScroll = false; plannerSession?.close(); plannerSession = null; companionOverlay?.show() }
-    fun cancelAll() { expectedScroll = null; matchedScroll = false; stopMonitoring(); plannerSession?.cancel(); stop("Stopped by user"); companionOverlay?.setMood(RobotView.Mood.IDLE); companionOverlay?.show() }
+    fun disconnectPlanner() { commandFence.advance(); expectedScroll = null; matchedScroll = false; plannerSession?.close(); plannerSession = null; companionOverlay?.show() }
+    fun cancelAll() { commandFence.advance(); expectedScroll = null; matchedScroll = false; stopMonitoring(); plannerSession?.cancel(); stop("Stopped by user"); companionOverlay?.setMood(RobotView.Mood.IDLE); companionOverlay?.show() }
     fun configurePlanner(endpoint: String, model: String, key: String) {
         disconnectPlanner()
         plannerSession = PlannerSession(TaskEngine(ScreenController(this), AppLauncher(this)), RemotePlanner(endpoint,model,key),
@@ -109,6 +128,7 @@ class IrisService : AccessibilityService() {
                     val token = session.token()
                     val execute: () -> Unit = execute@{
                         if (plannerSession !== session || !session.isCurrent(token)) return@execute
+                        if (!deviceAvailable()) { cancelAll(); status("Device locked; task stopped"); return@execute }
                         companionOverlay?.setMood(RobotView.Mood.WORKING)
                         val expected = (action as? TaskEngine.Action.Open)?.let { AppLauncher(this).resolve(it.name) }
                         val before = ScreenController(this).observe()
@@ -148,6 +168,8 @@ class IrisService : AccessibilityService() {
     private fun submitCommand(raw: String) {
         val command = raw.trim()
         if (command.isEmpty() || command.length > 10000) return
+        commandFence.advance()
+        if (!deviceAvailable()) { cancelAll(); status("Device locked; task stopped"); return }
         stop("")
         expectedScroll = null; matchedScroll = false
         plannerSession?.cancel()
@@ -215,10 +237,17 @@ class IrisService : AccessibilityService() {
         }
     }
     fun submitVoice(command: String) {
-        handler.postDelayed({ if (instance === this) submitCommand(command) },800)
+        val token = commandFence.advance()
+        handler.postDelayed({ if (instance === this && commandFence.isCurrent(token) && deviceAvailable()) submitCommand(command) },800)
     }
     override fun onServiceConnected() {
         instance = this
+        if (!receiverRegistered) {
+            val filter = android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF)
+            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(screenOffReceiver,filter,android.content.Context.RECEIVER_NOT_EXPORTED)
+            else registerReceiver(screenOffReceiver,filter)
+            receiverRegistered = true
+        }
         companionOverlay?.hide()
         companionOverlay = CompanionOverlay(this, ::submitCommand, ::cancelAll) { prefs.getString("last_status","Ready").orEmpty() + "\n" + (plannerSession?.progress() ?: "No AI task") }
         runCatching { companionOverlay?.show() }
@@ -240,9 +269,10 @@ class IrisService : AccessibilityService() {
         if (started && event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName?.toString() != "com.openai.chatgpt") stop("Window changed")
     }
     override fun onInterrupt() { cancelAll(); status("Interrupted") }
-    override fun onDestroy() { handler.removeCallbacksAndMessages(null); stopMonitoring(); plannerSession?.close(); plannerSession = null; companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
+    override fun onDestroy() { commandFence.advance(); if (receiverRegistered) { unregisterReceiver(screenOffReceiver); receiverRegistered = false }; handler.removeCallbacksAndMessages(null); stopMonitoring(); plannerSession?.close(); plannerSession = null; companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
     fun armDiagnostics() {
-        stop("")
+        cancelAll()
+        if (!deviceAvailable()) return
         val b = Button(this).apply {
             text = "Iris: inspect controls"
             setOnClickListener {
@@ -271,7 +301,8 @@ class IrisService : AccessibilityService() {
         } catch (_: Exception) { stop("Unable to show diagnostic control") }
     }
     fun arm(value: String, maxSends: Int = 10, minutes: Int = 30) {
-        stop("")
+        cancelAll()
+        if (!deviceAvailable()) return
         prompt = value.take(1500)
         limit = maxSends.coerceIn(1, 30)
         policy = Supervisor(limit)
