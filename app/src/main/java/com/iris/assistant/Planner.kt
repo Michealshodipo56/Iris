@@ -24,6 +24,8 @@ object ActionDecoder {
             "open" -> TaskEngine.Action.Open(string("name", 200))
             "click" -> TaskEngine.Action.Click(index())
             "long_press" -> TaskEngine.Action.LongPress(index())
+            "submit_editor" -> TaskEngine.Action.SubmitEditor(index())
+            "select_all" -> TaskEngine.Action.SelectAll(index())
             "type" -> TaskEngine.Action.Type(index(), string("text", 10000))
             "scroll" -> TaskEngine.Action.Scroll(index(), json.get("forward") as Boolean)
             "copy", "paste" -> TaskEngine.Action.Clipboard(index(),json.getString("action"))

@@ -12,6 +12,8 @@ class TaskJournal {
         is TaskEngine.Action.Open -> "open application"
         is TaskEngine.Action.Click -> "click control"
         is TaskEngine.Action.LongPress -> "long press control"
+        is TaskEngine.Action.SubmitEditor -> "submit editor"
+        is TaskEngine.Action.SelectAll -> "select all text"
         is TaskEngine.Action.Type -> "enter text"
         is TaskEngine.Action.Scroll -> if (action.forward) "scroll forward" else "scroll backward"
         is TaskEngine.Action.Clipboard -> action.operation

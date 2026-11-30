@@ -6,6 +6,8 @@ class TaskEngine(private val screen: ScreenController, private val apps: AppLaun
         data class Open(val name: String): Action
         data class Click(val index: Int): Action
         data class LongPress(val index: Int): Action
+        data class SubmitEditor(val index: Int): Action
+        data class SelectAll(val index: Int): Action
         data class Type(val index: Int, val text: String): Action
         data class Scroll(val index: Int, val forward: Boolean): Action
         data class Clipboard(val index: Int, val operation: String): Action
@@ -52,6 +54,8 @@ class TaskEngine(private val screen: ScreenController, private val apps: AppLaun
             is Action.Open -> "Open application: " + action.name
             is Action.Click -> "Tap: " + target(action.index)
             is Action.LongPress -> "Long press: " + target(action.index)
+            is Action.SubmitEditor -> "Submit focused editor using its Enter action: " + target(action.index) + "\nThis may execute a command, send a message or submit a form. Review the current text before approving."
+            is Action.SelectAll -> "Select all text in " + target(action.index)
             is Action.Type -> "Replace text in " + target(action.index) + " with:\n" + action.text
             is Action.Scroll -> "Scroll " + (if(action.forward) "forward" else "backward") + " in " + target(action.index)
             is Action.Clipboard -> (if(action.operation == "copy") "Copy from " else "Paste into ") + target(action.index)
@@ -84,6 +88,8 @@ class TaskEngine(private val screen: ScreenController, private val apps: AppLaun
                 is Action.Open -> apps.open(action.name)
                 is Action.Click -> snapshot?.let { screen.click(it, action.index) } == true
                 is Action.LongPress -> snapshot?.let { screen.longPress(it,action.index) } == true
+                is Action.SubmitEditor -> snapshot?.let { screen.submitEditor(it,action.index) } == true
+                is Action.SelectAll -> snapshot?.let { screen.selectAll(it,action.index) } == true
                 is Action.Type -> snapshot?.let { screen.type(it, action.index, action.text) } == true
                 is Action.Scroll -> snapshot?.let { screen.scroll(it, action.index, action.forward) } == true
                 is Action.Clipboard -> snapshot?.let { screen.clipboard(it,action.index,action.operation) } == true
