@@ -44,6 +44,20 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         }
         wm.addView(b,lp); view=b
     }
+    fun confirmAction(description: String, approve: () -> Unit, reject: () -> Unit) {
+        decision(description, "Approve", "Cancel", approve, reject)
+    }
+    fun verifyAction(result: (Boolean) -> Unit) {
+        decision("Did the previous action achieve its intended result?", "Yes", "No", { result(true) }, { result(false) })
+    }
+    private fun decision(message: String, yes: String, no: String, accept: () -> Unit, reject: () -> Unit) {
+        hide()
+        val panel = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL; setPadding(20,20,20,20); setBackgroundColor(0xffe9edf5.toInt()) }
+        panel.addView(TextView(context).apply { text=message; setTextColor(0xff17223b.toInt()); maxWidth=600 })
+        panel.addView(Button(context).apply { text=yes; setOnClickListener { show(); accept() } })
+        panel.addView(Button(context).apply { text=no; setOnClickListener { show(); reject() } })
+        wm.addView(panel,params(false).apply { gravity=Gravity.CENTER; x=0; y=0 }); view=panel
+    }
     private fun expand() {
         hide()
         val panel = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL; setPadding(20,20,20,20); setBackgroundColor(0xffe9edf5.toInt()) }
