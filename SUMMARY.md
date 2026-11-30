@@ -29,3 +29,6 @@ TaskEngine defines typed universal actions, a 40-step bound, explicit approval f
 
 ## Planner contract
 Planner.kt defines a provider-independent suspend interface and bounded JSON action decoder. TaskEngine now retains the explicit goal and requires confirmation of proposed completion. No provider network connection or autonomous loop is implemented yet. CI pending.
+
+## Remote planner transport
+RemotePlanner supports caller-configured HTTPS OpenAI-compatible chat completions, bounded responses, timeouts, no redirects, strict action decoding and omission of editable field labels. Screen labels may still contain sensitive information: explicit consent and provider settings must precede activation. No endpoint or credentials configured; no UI wiring or live model test yet. Invoke on worker thread. CI pending.
