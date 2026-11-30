@@ -40,12 +40,20 @@ class IrisService : AccessibilityService() {
             if (active) handler.postDelayed(this, 3000)
         }
     }
-    override fun onServiceConnected() { instance = this }
+    private var companionOverlay: CompanionOverlay? = null
+    override fun onServiceConnected() {
+        instance = this
+        companionOverlay = CompanionOverlay(this, { command ->
+            status("Command received; general planner not connected")
+            Toast.makeText(this, "Command received; planner not connected", Toast.LENGTH_LONG).show()
+        }, { stop("Stopped by user") })
+        runCatching { companionOverlay?.show() }
+    }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (started && event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName?.toString() != "com.openai.chatgpt") stop("Window changed")
     }
     override fun onInterrupt() { stop("Interrupted") }
-    override fun onDestroy() { stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
+    override fun onDestroy() { companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
     fun armDiagnostics() {
         stop("")
         val b = Button(this).apply {
