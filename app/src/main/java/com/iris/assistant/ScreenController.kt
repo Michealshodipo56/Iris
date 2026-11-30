@@ -58,6 +58,17 @@ class ScreenController(private val service: AccessibilityService) {
     fun scroll(snapshot: Snapshot, index: Int, forward: Boolean): Boolean =
         target(snapshot,index)?.takeIf { it.isScrollable }?.performAction(
             if (forward) Node.ACTION_SCROLL_FORWARD else Node.ACTION_SCROLL_BACKWARD) == true
+    fun clipboard(snapshot: Snapshot, index: Int, operation: String): Boolean {
+        val node = target(snapshot,index) ?: return false
+        if (node.isPassword) return false
+        val action = when (operation) {
+            "copy" -> Node.ACTION_COPY
+            "paste" -> if (node.isEditable) Node.ACTION_PASTE else return false
+            else -> return false
+        }
+        if (node.actionList.none { it.id == action }) return false
+        return node.performAction(action)
+    }
     fun swipe(snapshot: Snapshot, direction: String): Boolean {
         if (observe() != snapshot) return false
         val root = service.rootInActiveWindow ?: return false
