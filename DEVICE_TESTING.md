@@ -24,3 +24,9 @@ Record device model, Android version, APK build, actual outcome and reproduction
 
 ## Automated task-engine integration
 The JVM integration suite uses deterministic device doubles to exercise a ChatGPT-like application → terminal-like application → original application sequence. It verifies approval and verification state transitions, single dispatch, cancellation, stale-screen recovery, and failure handling. This tests the task engine, not the actual ChatGPT or Termux interfaces. The Android emulator suite verifies startup, settings, document navigation and decoder behavior. Real application testing remains a release gate.
+
+## Session isolation checks
+- During an AI approval or verification dialog, turn the screen off. Unlock: the interactive task must be cancelled, not resumed.
+- Start a voice command, then cancel Iris before its deferred submission. The old command must not run.
+- Start ChatGPT supervision or diagnostics while a general task is active. The previous interactive session must stop before the new one starts.
+- An explicitly armed notification watch may remain active with the screen off; interactive device actions must not run.
