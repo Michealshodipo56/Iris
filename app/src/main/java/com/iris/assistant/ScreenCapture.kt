@@ -30,14 +30,17 @@ object ScreenCapture {
                                 val original = Bitmap.wrapHardwareBuffer(buffer,screenshot.colorSpace)
                                 if (original == null) null else try {
                                     val ratio = minOf(1f,900f / maxOf(original.width,original.height))
-                                    val scaled = Bitmap.createScaledBitmap(original,
+                                    val software = original.copy(Bitmap.Config.ARGB_8888,false) ?: error("Screenshot conversion unavailable")
+                                    try {
+                                    val scaled = Bitmap.createScaledBitmap(software,
                                         (original.width*ratio).toInt().coerceAtLeast(1),
                                         (original.height*ratio).toInt().coerceAtLeast(1),true)
                                     try {
                                         val out = ByteArrayOutputStream()
                                         if (scaled.compress(Bitmap.CompressFormat.JPEG,75,out) && out.size() <= 512000)
                                             Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP) else null
-                                    } finally { if (scaled !== original) scaled.recycle() }
+                                    } finally { if (scaled !== software) scaled.recycle() }
+                                    } finally { software.recycle() }
                                 } finally { original.recycle() }
                             }
                         } catch (_: Exception) { null } finally { buffer.close() }

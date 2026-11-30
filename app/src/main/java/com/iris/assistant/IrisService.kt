@@ -21,6 +21,7 @@ class IrisService : AccessibilityService() {
     private var policy = Supervisor()
     private var prompt = ""
     private var active = false
+    private var supervisorGeneration = 0L
     private var started = false
     private var sessionWindow: Int? = null
     private var sessionTitle: String? = null
@@ -190,6 +191,15 @@ class IrisService : AccessibilityService() {
                     }, { session.cancel() })
                 }
             }
+            command.equals("inspect screen",true) -> {
+                val observed = ScreenController(this).observe()
+                if (observed == null) { status("Screen inspection failed"); bell.ring() }
+                else {
+                    prefs.edit().putString("diagnostics",ControlReport.format(observed)).apply()
+                    status("Control report saved locally")
+                    Toast.makeText(this,"Open Iris settings to view the control report",Toast.LENGTH_LONG).show()
+                }
+            }
             command.equals("inspect file",true) -> {
                 startActivity(android.content.Intent(this,FileActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             }
@@ -287,6 +297,7 @@ class IrisService : AccessibilityService() {
         } catch (_: Exception) { stop("Unable to show stop control") }
     }
     fun stop(reason: String) {
+        supervisorGeneration++
         val notify = started && reason.isNotBlank() && reason != "Stopped by user" && reason != "Service ended"
         active = false
         started = false
@@ -355,8 +366,12 @@ class IrisService : AccessibilityService() {
         val input = field ?: return
         val args = Bundle().apply { putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,prompt) }
         if (!input.performAction(Node.ACTION_SET_TEXT,args)) { stop("Cannot enter continuation"); return }
-        handler.postDelayed({
-            if (!active) return@postDelayed
+        val token = supervisorGeneration
+        supervisorHandler.postDelayed({
+            if (!active || !started || token != supervisorGeneration) return@postDelayed
+            if (SystemClock.elapsedRealtime() >= deadline || keyguard.isKeyguardLocked || !power.isInteractive) {
+                stop("Session expired or device locked before send"); return@postDelayed
+            }
             val current = rootInActiveWindow
             if (current?.packageName?.toString() != "com.openai.chatgpt" || current.windowId != sessionWindow) { stop("App changed"); return@postDelayed }
             val fresh = flatten(current)
