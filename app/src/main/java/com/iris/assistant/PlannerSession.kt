@@ -15,12 +15,17 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile private var generation = 0L
     private var busy = false
+    private val journal = TaskJournal()
+    private var currentAction: TaskEngine.Action? = null
+    fun progress(): String = "Verified actions: " + journal.verifiedCount + " / 40\n" + journal.context()
     private var routine = false
     private var timeout: Runnable? = null
     @Volatile private var closed = false
     fun start(goal: String, image: String? = null, expected: ScreenController.Snapshot? = null, routineNavigation: Boolean = false) {
         check(!closed)
         cancel()
+        journal.reset()
+        currentAction = null
         engine.start(goal)
         routine = routineNavigation
         if (image != null && engine.observe() != expected) { engine.cancel(); onError("Screen changed before visual planning"); return }
@@ -37,12 +42,13 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
         val token = generation
         val snapshot = engine.observe()
         val goal = engine.currentGoal()
+        val context = previous + "\nVerified action history (no screen content): " + journal.context()
         busy = true
         worker.execute {
             if (closed || token != generation) return@execute
             val operation: suspend () -> TaskEngine.Action = {
-                if (image != null && planner is RemotePlanner) planner.nextVisual(goal,snapshot,previous,image)
-                else planner.next(goal,snapshot,previous)
+                if (image != null && planner is RemotePlanner) planner.nextVisual(goal,snapshot,context,image)
+                else planner.next(goal,snapshot,context)
             }
             operation.startCoroutine(object : Continuation<TaskEngine.Action> {
                 override val context = EmptyCoroutineContext
@@ -51,7 +57,13 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
                         if (closed || token != generation) return@post
                         busy = false
                         result.fold({ action ->
-                            onProposal(action, engine.propose(action, snapshot))
+                            if (!journal.record(action,snapshot)) {
+                                engine.cancel()
+                                onError("AI task blocked: repeated action on unchanged screen")
+                            } else {
+                                currentAction = action
+                                onProposal(action, engine.propose(action, snapshot))
+                            }
                         }, {
                             engine.cancel()
                             onError("Planner request failed")
@@ -64,11 +76,21 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
     fun token(): Long = generation
     fun isCurrent(token: Long): Boolean = !closed && generation == token
     fun canAutoNavigate(action: TaskEngine.Action): Boolean = routine && engine.canAutoNavigate(action)
-    fun approve(): TaskEngine.State = engine.approve()
+    fun approve(): TaskEngine.State {
+        val state = engine.approve()
+        if (state == TaskEngine.State.COMPLETED || state == TaskEngine.State.BLOCKED) {
+            currentAction?.let { journal.outcome(it,state == TaskEngine.State.COMPLETED && it != TaskEngine.Action.Finish) }
+            currentAction = null
+        }
+        return state
+    }
     fun verify(success: Boolean) {
+        if (engine.state != TaskEngine.State.VERIFYING) return
+        currentAction?.let { journal.outcome(it,success) }
+        currentAction = null
         if (engine.verified(success) == TaskEngine.State.RUNNING) request("Previous action verified")
         else if (engine.state == TaskEngine.State.BLOCKED) onError("Action verification failed")
     }
-    fun cancel() { generation++; busy = false; routine = false; timeout?.let { main.removeCallbacks(it) }; timeout = null; engine.cancel() }
+    fun cancel() { generation++; busy = false; routine = false; currentAction = null; timeout?.let { main.removeCallbacks(it) }; timeout = null; engine.cancel() }
     fun close() { cancel(); closed = true; worker.shutdownNow() }
 }
