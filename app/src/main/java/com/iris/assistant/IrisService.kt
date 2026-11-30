@@ -51,6 +51,7 @@ class IrisService : AccessibilityService() {
         val mood = when {
             value.contains("COMPLETED") || value.contains("completion label detected") || value.contains("notification matched") -> RobotView.Mood.DONE
             value.contains("BLOCKED",true) || value.contains("failed",true) || value.contains("timed out",true) || value.contains("unavailable",true) -> RobotView.Mood.BLOCKED
+            value.startsWith("Waiting for") -> RobotView.Mood.WAITING
             value.startsWith("Monitoring") || value.startsWith("Watching") || value.startsWith("Planning") || value.startsWith("Replanning") || value.startsWith("Submitted") -> RobotView.Mood.WORKING
             else -> RobotView.Mood.IDLE
         }
@@ -138,6 +139,7 @@ class IrisService : AccessibilityService() {
                     val execute: () -> Unit = execute@{
                         if (plannerSession !== session || !session.isCurrent(token)) return@execute
                         if (!deviceAvailable()) { cancelAll(); status("Device locked; task stopped"); return@execute }
+                        bell.stop()
                         companionOverlay?.setMood(RobotView.Mood.WORKING)
                         val expected = (action as? TaskEngine.Action.Open)?.let { AppLauncher(this).resolve(it.name) }
                         val before = ScreenController(this).observe()
@@ -157,9 +159,11 @@ class IrisService : AccessibilityService() {
                                     handler.postDelayed({ checkResult(attempt+1) },1000)
                                 } else {
                                     expectedScroll = null
-                                    companionOverlay?.setMood(RobotView.Mood.WAITING)
+                                    status("Waiting for verification")
+                                    bell.ring()
                                     companionOverlay?.verifyAction { success ->
                                         if (plannerSession === session && session.isCurrent(token)) {
+                                            bell.stop()
                                             companionOverlay?.setMood(RobotView.Mood.WORKING)
                                             session.verify(success)
                                         }
@@ -170,7 +174,15 @@ class IrisService : AccessibilityService() {
                         } else { status("AI task: " + result); bell.ring() }
                     }
                     if ((action is TaskEngine.Action.Open && AppLauncher(this).resolve(action.name) != null && !((getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked)) || session.canAutoNavigate(action)) execute()
-                    else { companionOverlay?.setMood(RobotView.Mood.WAITING); companionOverlay?.confirmAction(session.approvalDescription(action), execute, { if (plannerSession === session && session.isCurrent(token)) session.cancel(); companionOverlay?.setMood(RobotView.Mood.IDLE) }) }
+                    else {
+                        status("Waiting for approval")
+                        bell.ring()
+                        companionOverlay?.confirmAction(session.approvalDescription(action), execute, {
+                            bell.stop()
+                            if (plannerSession === session && session.isCurrent(token)) session.cancel()
+                            status("Task cancelled by user")
+                        })
+                    }
                 } else { status("AI task: " + state); bell.ring() }
             }, { error -> companionOverlay?.show(); status(error); Toast.makeText(this,error,Toast.LENGTH_LONG).show(); bell.ring() })
     }
@@ -194,6 +206,7 @@ class IrisService : AccessibilityService() {
                 if (session == null || goal.isBlank()) { status("Routine task unavailable"); bell.ring() }
                 else {
                     val token = session.token()
+                    status("Waiting for routine task consent")
                     companionOverlay?.confirmAction("Allow automatic scrolling in recognized lists for this task? Other screen actions still require approval.", {
                         if (plannerSession === session && session.isCurrent(token)) {
                             companionOverlay?.setMood(RobotView.Mood.WORKING)
@@ -211,6 +224,7 @@ class IrisService : AccessibilityService() {
                     status("Visual task unavailable"); bell.ring()
                 } else {
                     val token = session.token()
+                    status("Waiting for screenshot consent")
                     companionOverlay?.confirmAction("Share ONE screenshot of the current display with your configured AI provider? Close sensitive content and notifications first.", {
                         if (plannerSession === session && session.isCurrent(token)) {
                             ScreenCapture.capture(this,expected) { image ->
