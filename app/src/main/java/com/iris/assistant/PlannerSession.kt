@@ -13,9 +13,9 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
     private val onError: (String) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
-    private var generation = 0L
+    @Volatile private var generation = 0L
     private var busy = false
-    private var closed = false
+    @Volatile private var closed = false
     fun start(goal: String, image: String? = null, expected: ScreenController.Snapshot? = null) {
         check(!closed)
         cancel()
@@ -30,6 +30,7 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
         val goal = engine.currentGoal()
         busy = true
         worker.execute {
+            if (closed || token != generation) return@execute
             val operation: suspend () -> TaskEngine.Action = {
                 if (image != null && planner is RemotePlanner) planner.nextVisual(goal,snapshot,previous,image)
                 else planner.next(goal,snapshot,previous)
