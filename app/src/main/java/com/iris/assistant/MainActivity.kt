@@ -71,6 +71,7 @@ class MainActivity : Activity() {
             if (service != null && launchChat()) { service.armDiagnostics() }
             else Toast.makeText(this,"Enable Iris and install ChatGPT first",Toast.LENGTH_SHORT).show()
         }
+        label("For any app, open it and enter inspect screen in the floating Iris panel. This saves a structural control report locally without screen text.")
         button("View control report") {
             val report = getSharedPreferences("iris_status", MODE_PRIVATE).getString("diagnostics", "") ?: ""
             val view = TextView(this).apply { text = report.ifBlank { "No report yet" }; setTextIsSelectable(true); setPadding(20,20,20,20) }
@@ -78,6 +79,10 @@ class MainActivity : Activity() {
                 .setPositiveButton("Close",null).setNeutralButton("Copy") { _, _ ->
                     (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Iris controls",report))
                 }.show()
+        }
+        button("Clear local control report") {
+            getSharedPreferences("iris_status", MODE_PRIVATE).edit().remove("diagnostics").apply()
+            Toast.makeText(this,"Control report cleared",Toast.LENGTH_SHORT).show()
         }
         button("Test attention bell") { bell.ring() }
         button("Silence bell") { bell.stop() }
