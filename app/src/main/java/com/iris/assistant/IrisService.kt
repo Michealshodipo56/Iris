@@ -108,6 +108,9 @@ class IrisService : AccessibilityService() {
         DownloadMonitorService.cancel()
         val launcher = AppLauncher(this)
         when {
+            command.equals("inspect file",true) -> {
+                startActivity(android.content.Intent(this,FileActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
             command.startsWith("watch notification ",true) -> watchNotification(command.substring(19).trim())
             command.startsWith("watch ",true) -> watchCompletion(command.substring(6).trim())
             command.startsWith("open ",true) && launcher.resolve(command.substring(5)) != null -> {
