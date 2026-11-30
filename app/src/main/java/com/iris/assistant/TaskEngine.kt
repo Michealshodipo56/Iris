@@ -15,17 +15,20 @@ class TaskEngine(private val screen: ScreenController, private val apps: AppLaun
     var state = State.IDLE
         private set
     private var steps = 0
+    private var goal: String = ""
+    fun currentGoal(): String = goal
     private var pending: Pair<Action, ScreenController.Snapshot?>? = null
-    fun start() {
+    fun start(instruction: String) {
+        require(instruction.isNotBlank() && instruction.length <= 10000)
         check(state !in setOf(State.RUNNING, State.AWAITING_CONFIRMATION, State.VERIFYING))
-        steps = 0; pending = null; state = State.RUNNING
+        goal = instruction; steps = 0; pending = null; state = State.RUNNING
     }
-    fun cancel() { pending = null; state = State.CANCELLED }
+    fun cancel() { pending = null; goal = ""; state = State.CANCELLED }
     fun observe(): ScreenController.Snapshot? = screen.observe()
     fun propose(action: Action, snapshot: ScreenController.Snapshot?): State {
         if (state != State.RUNNING) return state
         if (steps >= 40) { state = State.BLOCKED; return state }
-        if (action == Action.Finish) { state = State.COMPLETED; return state }
+        if (action == Action.Finish) { pending = action to snapshot; state = State.AWAITING_CONFIRMATION; return state }
         // Conservative initial policy: all mutations require explicit approval.
         pending = action to snapshot
         state = State.AWAITING_CONFIRMATION
@@ -35,6 +38,7 @@ class TaskEngine(private val screen: ScreenController, private val apps: AppLaun
         if (state != State.AWAITING_CONFIRMATION) return state
         val (action, snapshot) = pending ?: run { state = State.BLOCKED; return state }
         pending = null
+        if (action == Action.Finish) { state = State.COMPLETED; return state }
         val ok = runCatching {
             when (action) {
                 is Action.Open -> apps.open(action.name)
