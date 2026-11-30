@@ -8,6 +8,8 @@ import android.widget.*
 import android.view.ViewGroup
 
 class MainActivity : Activity() {
+    private val bell by lazy { BellAlert(this) }
+    override fun onDestroy() { bell.stop(); super.onDestroy() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32,48,32,32) }
@@ -53,6 +55,8 @@ class MainActivity : Activity() {
                     (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Iris controls",report))
                 }.show()
         }
+        button("Test attention bell") { bell.ring() }
+        button("Silence bell") { bell.stop() }
         button("Stop Iris") { IrisService.instance?.stop("Stopped by user") }
         label("Iris only accesses ChatGPT in this release. Screen content stays on device. No passwords, screenshots, or external model credentials are collected.")
         setContentView(ScrollView(this).apply { addView(layout) })
