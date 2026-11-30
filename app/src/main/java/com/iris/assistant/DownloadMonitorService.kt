@@ -8,11 +8,11 @@ import android.os.SystemClock
 class DownloadMonitorService : NotificationListenerService() {
     companion object {
         @Volatile private var connected = false
-        private data class Watch(val pkg: String, val label: String, val deadline: Long)
+        private data class Watch(val pkg: String, val label: String, val deadline: Long, val token: Long)
         @Volatile private var watch: Watch? = null
-        fun arm(pkg: String, label: String, minutes: Int = 30): Boolean {
+        fun arm(pkg: String, label: String, minutes: Int = 30, token: Long = 0): Boolean {
             if (!connected || pkg.isBlank() || label.isBlank()) return false
-            watch = Watch(pkg,label.trim(),SystemClock.elapsedRealtime()+minutes.coerceIn(1,120)*60000L)
+            watch = Watch(pkg,label.trim(),SystemClock.elapsedRealtime()+minutes.coerceIn(1,120)*60000L,token)
             return true
         }
         fun cancel() { watch = null }
@@ -29,7 +29,7 @@ class DownloadMonitorService : NotificationListenerService() {
         }
         if (matches && watch === target) {
             cancel()
-            IrisService.instance?.notifyMonitoredCompletion()
+            IrisService.instance?.notifyMonitoredCompletion(target.token)
         }
     }
 }
