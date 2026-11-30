@@ -83,7 +83,7 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
                             }
                         }, {
                             engine.cancel()
-                            onError("Planner request failed")
+                            onError(PlannerFailure.describe(it))
                         })
                     }
                 }
