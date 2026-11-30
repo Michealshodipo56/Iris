@@ -1,0 +1,63 @@
+package com.iris.assistant
+
+import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
+import android.content.Context
+import android.os.Bundle
+import android.os.PowerManager
+import android.view.accessibility.AccessibilityNodeInfo as Node
+
+/** In-memory observations only. Never include password fields. */
+class ScreenController(private val service: AccessibilityService) {
+    data class Element(val index: Int, val role: String, val label: String, val clickable: Boolean, val editable: Boolean, val scrollable: Boolean)
+    data class Snapshot(val packageName: String, val windowId: Int, val elements: List<Element>)
+    private fun available(): Boolean {
+        val lock = service.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        val power = service.getSystemService(Context.POWER_SERVICE) as PowerManager
+        return !lock.isKeyguardLocked && power.isInteractive
+    }
+    private fun nodes(root: Node): List<Node> {
+        val queue = java.util.ArrayDeque<Node>()
+        val result = mutableListOf<Node>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < 1500) {
+            val n = queue.removeFirst()
+            if (n.isPassword) continue
+            if (n.isVisibleToUser && n.isEnabled) result.add(n)
+            for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
+        }
+        return result
+    }
+    private fun describe(n: Node, i: Int) = Element(i, n.className?.toString().orEmpty(),
+        (n.contentDescription ?: n.text ?: "").toString().take(500), n.isClickable, n.isEditable, n.isScrollable)
+    fun observe(): Snapshot? {
+        if (!available()) return null
+        val root = service.rootInActiveWindow ?: return null
+        val pkg = root.packageName?.toString() ?: return null
+        if (pkg == service.packageName || pkg == "com.android.systemui") return null
+        return Snapshot(pkg, root.windowId, nodes(root).mapIndexed { i,n -> describe(n,i) })
+    }
+    private fun target(snapshot: Snapshot, index: Int): Node? {
+        if (!available()) return null
+        val root = service.rootInActiveWindow ?: return null
+        if (root.packageName?.toString() != snapshot.packageName || root.windowId != snapshot.windowId) return null
+        val current = nodes(root)
+        if (current.mapIndexed { i,n -> describe(n,i) } != snapshot.elements) return null
+        return current.getOrNull(index)
+    }
+    fun click(snapshot: Snapshot, index: Int): Boolean =
+        target(snapshot,index)?.takeIf { it.isClickable }?.performAction(Node.ACTION_CLICK) == true
+    fun type(snapshot: Snapshot, index: Int, text: String): Boolean {
+        val n = target(snapshot,index)?.takeIf { it.isEditable && !it.isPassword } ?: return false
+        if (text.length > 10000) return false
+        return n.performAction(Node.ACTION_SET_TEXT, Bundle().apply {
+            putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,text)
+        })
+    }
+    fun scroll(snapshot: Snapshot, index: Int, forward: Boolean): Boolean =
+        target(snapshot,index)?.takeIf { it.isScrollable }?.performAction(
+            if (forward) Node.ACTION_SCROLL_FORWARD else Node.ACTION_SCROLL_BACKWARD) == true
+    fun back(): Boolean = available() && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+    fun home(): Boolean = available() && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+}
