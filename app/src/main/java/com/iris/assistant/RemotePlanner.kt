@@ -38,7 +38,8 @@ class RemotePlanner(private val endpoint: String, private val model: String, pri
             connection.setRequestProperty("Content-Type","application/json")
             if (apiKey.isNotBlank()) connection.setRequestProperty("Authorization","Bearer " + apiKey)
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            require(connection.responseCode in 200..299) { "Planner request failed" }
+            val code = connection.responseCode
+            if (code !in 200..299) throw ProviderFailure(ProviderFailure.fromHttp(code))
             val response = connection.inputStream.bufferedReader().use { reader ->
                 val out = StringBuilder()
                 val buffer = CharArray(4096)
@@ -50,9 +51,11 @@ class RemotePlanner(private val endpoint: String, private val model: String, pri
                 }
                 out.toString()
             }
-            val content = JSONObject(response).getJSONArray("choices").getJSONObject(0)
-                .getJSONObject("message").getString("content")
-            return ActionDecoder.decode(content)
+            return try {
+                val content = JSONObject(response).getJSONArray("choices").getJSONObject(0)
+                    .getJSONObject("message").getString("content")
+                ActionDecoder.decode(content)
+            } catch (_: Exception) { throw ProviderFailure(ProviderFailure.Kind.RESPONSE) }
         } finally { connection.disconnect() }
     }
 }

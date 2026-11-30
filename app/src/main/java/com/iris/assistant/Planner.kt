@@ -9,7 +9,9 @@ interface Planner {
 object ActionDecoder {
     fun decode(raw: String): TaskEngine.Action {
         require(raw.length <= 16000)
-        val json = JSONObject(raw)
+        val tokenizer = org.json.JSONTokener(raw)
+        val json = tokenizer.nextValue() as? JSONObject ?: throw IllegalArgumentException("Expected action object")
+        require(tokenizer.nextClean() == '\u0000')
         fun index(): Int {
             val value = json.get("index")
             require(value is Int && value in 0..1499)
