@@ -11,3 +11,6 @@ Conversation title resource-ID checks fail closed; titles are not unique IDs. Di
 
 ## Physical device findings
 CI run 46302803144 passed compilation, tests, lint and APK upload. User installed and launched APK and captured ChatGPT accessibility tree. Compose nodes expose no resource IDs in the report; one editable EditText exists, but no recognized send/stop labels. Automatic mode remains fail-closed. Expanded diagnostics include screen bounds, numeric action IDs and text/description presence without collecting their contents. Next validate controls in a disposable conversation with a draft and during generation.
+
+## Product direction clarification
+See VISION.md: Iris is a general-purpose floating Android assistant, text-only, no voice features. Audible bell alerts for attention. ChatGPT is only the initial adapter. BellAlert foundation added; not yet wired to task events. Persistent companion and signing remain pending.
