@@ -9,7 +9,7 @@ import android.view.accessibility.AccessibilityNodeInfo as Node
 
 /** In-memory observations only. Never include password fields. */
 class ScreenController(private val service: AccessibilityService) {
-    data class Element(val index: Int, val role: String, val label: String, val clickable: Boolean, val editable: Boolean, val scrollable: Boolean, val canCopy: Boolean = false, val canPaste: Boolean = false)
+    data class Element(val index: Int, val role: String, val label: String, val clickable: Boolean, val editable: Boolean, val scrollable: Boolean, val canCopy: Boolean = false, val canPaste: Boolean = false, val canScrollForward: Boolean = false, val canScrollBackward: Boolean = false, val textDigest: String? = null)
     data class Snapshot(val packageName: String, val windowId: Int, val elements: List<Element>)
     private fun available(): Boolean {
         val lock = service.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
@@ -29,8 +29,12 @@ class ScreenController(private val service: AccessibilityService) {
         }
         return result
     }
+    companion object {
+        fun digest(text: String): String = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
+    }
     private fun describe(n: Node, i: Int) = Element(i, n.className?.toString().orEmpty(),
-        (n.contentDescription ?: n.text ?: "").toString().take(500), n.isClickable, n.isEditable, n.isScrollable, n.actionList.any { it.id == Node.ACTION_COPY }, n.isEditable && n.actionList.any { it.id == Node.ACTION_PASTE })
+        (n.contentDescription ?: n.text ?: "").toString().take(500), n.isClickable, n.isEditable, n.isScrollable, n.actionList.any { it.id == Node.ACTION_COPY }, n.isEditable && n.actionList.any { it.id == Node.ACTION_PASTE }, n.actionList.any { it.id == Node.ACTION_SCROLL_FORWARD }, n.actionList.any { it.id == Node.ACTION_SCROLL_BACKWARD }, if (n.isEditable) digest(n.text?.toString().orEmpty()) else null)
     fun observe(): Snapshot? {
         if (!available()) return null
         val root = service.rootInActiveWindow ?: return null
