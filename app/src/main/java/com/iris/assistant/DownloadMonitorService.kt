@@ -10,9 +10,9 @@ class DownloadMonitorService : NotificationListenerService() {
         @Volatile private var connected = false
         private data class Watch(val pkg: String, val label: String, val deadline: Long)
         @Volatile private var watch: Watch? = null
-        fun arm(pkg: String, label: String): Boolean {
+        fun arm(pkg: String, label: String, minutes: Int = 30): Boolean {
             if (!connected || pkg.isBlank() || label.isBlank()) return false
-            watch = Watch(pkg,label.trim(),SystemClock.elapsedRealtime()+1800000L)
+            watch = Watch(pkg,label.trim(),SystemClock.elapsedRealtime()+minutes.coerceIn(1,120)*60000L)
             return true
         }
         fun cancel() { watch = null }
