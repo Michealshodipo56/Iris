@@ -85,6 +85,11 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
         }
         return state
     }
+    fun replanUnexecutedAction() {
+        if (engine.state != TaskEngine.State.RUNNING || busy) return
+        currentAction = null
+        request("Screen changed before dispatch. Previous proposed action was NOT executed. Plan from the new observation.")
+    }
     fun verify(success: Boolean) {
         if (engine.state != TaskEngine.State.VERIFYING) return
         currentAction?.let { journal.outcome(it,success) }
