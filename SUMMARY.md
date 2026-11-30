@@ -20,3 +20,6 @@ Iris accepts typed commands and optional push-to-talk speech recognition, but ne
 
 ## Universal controller foundation
 ScreenController.kt provides in-memory screen snapshots, indexed click/type/scroll, back and home. It rejects stale snapshots, locked devices and password fields. It is not yet connected to an AI planner. Existing accessibility package filtering must be reviewed before cross-app validation. CompanionOverlay is a prototype text panel, not final robot. Signing requires private secrets. CI/device verification pending.
+
+## Cross-app foundation
+Removed ChatGPT-only accessibility package filter, added launcher-intent package visibility and exact-match AppLauncher. Floating panel supports explicit Open <app name> commands; launch request is not verified completion. General AI planning remains pending. CI and physical testing pending.
