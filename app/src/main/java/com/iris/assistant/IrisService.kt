@@ -16,6 +16,7 @@ import android.widget.Toast
 class IrisService : AccessibilityService() {
     companion object { var instance: IrisService? = null; private set }
     private val handler = Handler(Looper.getMainLooper())
+    private val supervisorHandler = Handler(Looper.getMainLooper())
     private val bell by lazy { BellAlert(this) }
     private var policy = Supervisor()
     private var prompt = ""
@@ -46,7 +47,7 @@ class IrisService : AccessibilityService() {
         override fun run() {
             if (!active) return
             try { inspect() } catch (_: Exception) { stop("Inspection failed") }
-            if (active) handler.postDelayed(this, 3000)
+            if (active) supervisorHandler.postDelayed(this, 3000)
         }
     }
     private var companionOverlay: CompanionOverlay? = null
@@ -133,7 +134,7 @@ class IrisService : AccessibilityService() {
         if (started && event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName?.toString() != "com.openai.chatgpt") stop("Window changed")
     }
     override fun onInterrupt() { cancelAll(); status("Interrupted") }
-    override fun onDestroy() { DownloadMonitorService.cancel(); monitor.stop(); plannerSession?.close(); plannerSession = null; companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
+    override fun onDestroy() { handler.removeCallbacksAndMessages(null); DownloadMonitorService.cancel(); monitor.stop(); plannerSession?.close(); plannerSession = null; companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
     fun armDiagnostics() {
         stop("")
         val b = Button(this).apply {
@@ -160,7 +161,7 @@ class IrisService : AccessibilityService() {
             wm.addView(b, WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.END })
             overlay = b
-            handler.postDelayed({ stop("Diagnostic session expired") }, 120_000L)
+            supervisorHandler.postDelayed({ stop("Diagnostic session expired") }, 120_000L)
         } catch (_: Exception) { stop("Unable to show diagnostic control") }
     }
     fun arm(value: String, maxSends: Int = 10, minutes: Int = 30) {
@@ -180,13 +181,13 @@ class IrisService : AccessibilityService() {
             started = true
             status("Session started")
             text = "Iris: STOP"; setOnClickListener { stop("Stopped by user") }
-            handler.post(tick)
+            supervisorHandler.post(tick)
         } }
         try {
             wm.addView(b, WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.END })
             overlay = b
-            handler.postDelayed({ if (active && SystemClock.elapsedRealtime() >= deadline) stop("Session expired") }, duration)
+            supervisorHandler.postDelayed({ if (active && SystemClock.elapsedRealtime() >= deadline) stop("Session expired") }, duration)
         } catch (_: Exception) { stop("Unable to show stop control") }
     }
     fun stop(reason: String) {
@@ -198,7 +199,7 @@ class IrisService : AccessibilityService() {
         if (reason.isNotBlank()) status(reason)
         pendingFingerprint = null
         sawBusy = false
-        handler.removeCallbacksAndMessages(null)
+        supervisorHandler.removeCallbacksAndMessages(null)
         overlay?.let { runCatching { wm.removeView(it) } }
         overlay = null
         if (reason.isNotBlank()) Toast.makeText(this,reason,Toast.LENGTH_SHORT).show()
