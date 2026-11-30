@@ -47,9 +47,12 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
             })
         }
     }
+    fun token(): Long = generation
+    fun isCurrent(token: Long): Boolean = !closed && generation == token
     fun approve(): TaskEngine.State = engine.approve()
     fun verify(success: Boolean) {
         if (engine.verified(success) == TaskEngine.State.RUNNING) request("Previous action verified")
+        else if (engine.state == TaskEngine.State.BLOCKED) onError("Action verification failed")
     }
     fun cancel() { generation++; busy = false; engine.cancel() }
     fun close() { cancel(); closed = true; worker.shutdownNow() }
