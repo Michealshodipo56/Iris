@@ -2,7 +2,18 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
  namespace = "com.iris.assistant"
  compileSdk = 35
- defaultConfig { applicationId = "com.iris.assistant"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "0.1.0" }
+ defaultConfig { applicationId = "com.iris.assistant"; minSdk = 26; targetSdk = 35; versionCode = System.getenv("IRIS_VERSION_CODE")?.toIntOrNull() ?: 1; versionName = "0.1.0" }
+ signingConfigs {
+  val path = System.getenv("IRIS_KEYSTORE_PATH")
+  if (!path.isNullOrBlank()) {
+   getByName("debug") {
+    storeFile = file(path)
+    storePassword = requireNotNull(System.getenv("IRIS_KEYSTORE_PASSWORD"))
+    keyAlias = "iris"
+    keyPassword = requireNotNull(System.getenv("IRIS_KEYSTORE_PASSWORD"))
+   }
+  }
+ }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = "17" }
 }
