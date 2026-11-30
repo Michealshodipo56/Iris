@@ -36,3 +36,8 @@ The JVM integration suite uses deterministic device doubles to exercise a ChatGP
 - Trigger the exact label on both channels: expect one bell and termination of both watches.
 - Replace a watch before the old notification arrives: the old callback must not complete the new watch.
 - Confirm timeout, cancellation and malformed duration rejection. Foreground matching requires the target app visible; notification delivery may be delayed by Android background restrictions. Neither channel survives process termination.
+
+## Companion usability checks
+- Open the floating panel during a monitoring session and confirm its status updates without closing it. Collapse the panel and verify refresh stops.
+- Rotate the device and reopen the robot; the floating control must remain on screen. Test long task reports and the keyboard on a small screen; approval and cancellation buttons must remain reachable by scrolling.
+- Confirm that expanding the panel during an interactive task does not cause an unintended action. Real accessibility overlay behavior still requires device validation.
