@@ -48,7 +48,7 @@ class IrisService : AccessibilityService() {
         plannerSession = PlannerSession(TaskEngine(ScreenController(this), AppLauncher(this)), RemotePlanner(endpoint,model,key),
             { action, state ->
                 if (state == TaskEngine.State.AWAITING_CONFIRMATION) {
-                    companionOverlay?.confirmAction(action.toString(), {
+                    val execute: () -> Unit = {
                         val session = plannerSession
                         val expected = (action as? TaskEngine.Action.Open)?.let { AppLauncher(this).resolve(it.name) }
                         val before = ScreenController(this).observe()
@@ -62,7 +62,9 @@ class IrisService : AccessibilityService() {
                                 }
                             }, 1000)
                         } else { status("AI task: " + result); bell.ring() }
-                    }, { plannerSession?.cancel() })
+                    }
+                    if (action is TaskEngine.Action.Open && AppLauncher(this).resolve(action.name) != null && !((getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked)) execute()
+                    else companionOverlay?.confirmAction(action.toString(), execute, { plannerSession?.cancel() })
                 } else { status("AI task: " + state); bell.ring() }
             }, { error -> status(error); Toast.makeText(this,error,Toast.LENGTH_LONG).show(); bell.ring() })
     }
