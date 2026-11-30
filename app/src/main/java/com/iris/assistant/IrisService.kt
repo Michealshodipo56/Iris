@@ -54,19 +54,21 @@ class IrisService : AccessibilityService() {
     private var plannerSession: PlannerSession? = null
     private var notificationTimeout: Runnable? = null
     private var monitoringNotification = false
+    private var monitorGeneration = 0L
     private val monitor by lazy { ScreenMonitor(ScreenController(this)) { message ->
         status(message); Toast.makeText(this,message,Toast.LENGTH_LONG).show(); bell.ring()
     } }
     private fun stopMonitoring() {
+        monitorGeneration++
         monitoringNotification = false
         notificationTimeout?.let { handler.removeCallbacks(it) }
         notificationTimeout = null
         DownloadMonitorService.cancel()
         monitor.stop()
     }
-    fun notifyMonitoredCompletion() {
+    fun notifyMonitoredCompletion(token: Long) {
         handler.post {
-            if (!monitoringNotification) return@post
+            if (!monitoringNotification || token != monitorGeneration) return@post
             stopMonitoring()
             status("Monitored notification matched")
             Toast.makeText(this,"Monitored notification matched",Toast.LENGTH_LONG).show()
@@ -78,7 +80,7 @@ class IrisService : AccessibilityService() {
         val snapshot = ScreenController(this).observe()
         if (snapshot == null) { status("Monitoring unavailable: open target application"); bell.ring(); return }
         if (request.mode != MonitorCommand.Mode.SCREEN &&
-            DownloadMonitorService.arm(snapshot.packageName,request.label,request.minutes)) {
+            DownloadMonitorService.arm(snapshot.packageName,request.label,request.minutes,monitorGeneration)) {
             monitoringNotification = true
             notificationTimeout = Runnable {
                 stopMonitoring()
@@ -143,6 +145,7 @@ class IrisService : AccessibilityService() {
         val watch = MonitorCommand.parse(command)
         when {
             watch != null -> startMonitoring(watch)
+            MonitorCommand.isWatch(command) -> { status("Monitoring unavailable: use an exact label and 1–120 minutes"); bell.ring() }
             command.startsWith("routine task ",true) -> {
                 val goal = command.substring(13).trim()
                 val session = plannerSession
