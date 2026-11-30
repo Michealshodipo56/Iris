@@ -44,8 +44,15 @@ class IrisService : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
         companionOverlay = CompanionOverlay(this, { command ->
-            status("Command received; general planner not connected")
-            Toast.makeText(this, "Command received; planner not connected", Toast.LENGTH_LONG).show()
+            stop("")
+            val result = if (command.startsWith("open ", ignoreCase = true)) {
+                val lock = getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager
+                if (!lock.isKeyguardLocked && AppLauncher(this).open(command.substring(5))) "App launch requested"
+                else "App unavailable, ambiguous or device locked"
+            } else "General AI planner not connected; try Open Gmail"
+            status(result)
+            Toast.makeText(this, result, Toast.LENGTH_LONG).show()
+            if (result != "App launch requested") bell.ring()
         }, { stop("Stopped by user") })
         runCatching { companionOverlay?.show() }
     }
