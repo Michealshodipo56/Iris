@@ -42,6 +42,15 @@ class IrisService : AccessibilityService() {
     }
     private var companionOverlay: CompanionOverlay? = null
     private var plannerSession: PlannerSession? = null
+    private val monitor by lazy { ScreenMonitor(ScreenController(this)) { message ->
+        status(message); Toast.makeText(this,message,Toast.LENGTH_LONG).show(); bell.ring()
+    } }
+    fun watchCompletion(label: String) {
+        val snapshot = ScreenController(this).observe()
+        if (snapshot == null || label.isBlank()) { status("Monitoring unavailable"); bell.ring(); return }
+        monitor.start(snapshot.packageName,label)
+        status("Monitoring foreground completion")
+    }
     fun disconnectPlanner() { plannerSession?.close(); plannerSession = null }
     fun configurePlanner(endpoint: String, model: String, key: String) {
         disconnectPlanner()
@@ -85,7 +94,9 @@ class IrisService : AccessibilityService() {
         companionOverlay = CompanionOverlay(this, { command ->
             stop("")
             plannerSession?.cancel()
-            if (plannerSession != null && !command.startsWith("open ", ignoreCase = true)) {
+            if (command.startsWith("watch ", ignoreCase = true)) {
+                watchCompletion(command.substring(6).trim())
+            } else if (plannerSession != null && !command.startsWith("open ", ignoreCase = true)) {
                 plannerSession?.start(command)
             } else {
             val result = if (command.startsWith("open ", ignoreCase = true)) {
@@ -97,14 +108,14 @@ class IrisService : AccessibilityService() {
             Toast.makeText(this, result, Toast.LENGTH_LONG).show()
             if (result != "App launch requested") bell.ring()
             }
-        }, { plannerSession?.cancel(); stop("Stopped by user") })
+        }, { monitor.stop(); plannerSession?.cancel(); stop("Stopped by user") })
         runCatching { companionOverlay?.show() }
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (started && event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName?.toString() != "com.openai.chatgpt") stop("Window changed")
     }
     override fun onInterrupt() { stop("Interrupted") }
-    override fun onDestroy() { disconnectPlanner(); companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
+    override fun onDestroy() { monitor.stop(); disconnectPlanner(); companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
     fun armDiagnostics() {
         stop("")
         val b = Button(this).apply {
