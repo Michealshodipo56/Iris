@@ -32,6 +32,22 @@ class ActionVerifierTest {
         assertEquals(false,RoutinePolicy.allows(TaskEngine.Action.Click(0),screen))
         assertEquals(false,RoutinePolicy.allows(TaskEngine.Action.Scroll(0,true),screen.copy(elements=listOf(list.copy(role="SeekBar")))))
     }
+    @Test fun selectionRequiresFullRangeAndUnchangedText() {
+        val before = snapshot(label="sample")
+        val after = before.copy(elements=listOf(before.elements[0].copy(focused=true,textLength=6,selectionStart=0,selectionEnd=6)))
+        val action = TaskEngine.Action.SelectAll(0)
+        assertEquals(ActionVerifier.Result.VERIFIED,ActionVerifier.verify(action,before,after))
+        assertEquals(ActionVerifier.Result.UNKNOWN,ActionVerifier.verify(action,before,after.copy(elements=listOf(after.elements[0].copy(selectionEnd=3)))))
+        assertEquals(ActionVerifier.Result.UNKNOWN,ActionVerifier.verify(action,before,after.copy(elements=listOf(after.elements[0].copy(resourceId="other")))))
+    }
+    @Test fun scrollRequiresMatchingEventEvidence() {
+        val list = ScreenController.Element(0,"ListView","old",false,false,true,canScrollForward=true,bounds="0 0 100 100")
+        val before = ScreenController.Snapshot("example.app",1,listOf(list))
+        val after = before.copy(elements=listOf(list.copy(label="new")))
+        val action = TaskEngine.Action.Scroll(0,true)
+        assertEquals(ActionVerifier.Result.UNKNOWN,ActionVerifier.verify(action,before,after))
+        assertEquals(ActionVerifier.Result.VERIFIED,ActionVerifier.verify(action,before,after,scrollEvidence=true))
+    }
     @Test fun clickAndSwipeCannotBeVerifiedFromScreenChangeAlone() {
         assertEquals(ActionVerifier.Result.UNKNOWN,ActionVerifier.verify(TaskEngine.Action.Click(0),snapshot(),snapshot(label="new")))
         assertEquals(ActionVerifier.Result.UNKNOWN,ActionVerifier.verify(TaskEngine.Action.Swipe("up"),snapshot(),snapshot(label="new")))
