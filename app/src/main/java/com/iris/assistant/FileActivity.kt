@@ -11,6 +11,36 @@ class FileActivity : Activity() {
     private var selected: android.net.Uri? = null
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
     override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
+    private var pendingDraft: String? = null
+    private fun createText() {
+        val editor = EditText(this).apply {
+            hint = "Enter text for a new document"
+            minLines = 5
+            maxLines = 10
+            gravity = android.view.Gravity.TOP
+            filters = arrayOf(android.text.InputFilter.LengthFilter(65536))
+        }
+        android.app.AlertDialog.Builder(this).setTitle("Create text document")
+            .setView(editor).setNegativeButton("Cancel",null)
+            .setPositiveButton("Choose save location") { _, _ ->
+                pendingDraft = editor.text.toString()
+                runCatching {
+                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TITLE,"iris-note.txt"),43)
+                }.onFailure { pendingDraft = null; details.text = "Document picker unavailable" }
+            }.show()
+    }
+    private fun saveNewDocument(uri: android.net.Uri, draft: String) {
+        worker.execute {
+            val result = runCatching {
+                val output = contentResolver.openOutputStream(uri,"w") ?: error("Unable to open output")
+                output.use { it.write(draft.toByteArray(Charsets.UTF_8)) }
+                "Text document saved"
+            }.getOrDefault("Document could not be saved")
+            runOnUiThread { if (!isDestroyed) details.text = result }
+        }
+    }
     private fun preview() {
         val uri = selected ?: return
         if (contentResolver.getType(uri)?.startsWith("text/") != true) {
@@ -53,12 +83,21 @@ class FileActivity : Activity() {
         } })
         panel.addView(Button(this).apply { text = "Preview text locally"; setOnClickListener { preview() } })
         panel.addView(Button(this).apply { text = "Share selected document"; setOnClickListener { share() } })
+        panel.addView(Button(this).apply { text = "Create text document"; setOnClickListener { createText() } })
         panel.addView(Button(this).apply { text = "Close"; setOnClickListener { finish() } })
         setContentView(ScrollView(this).apply { addView(panel) })
     }
     @Deprecated("Activity result API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        if (requestCode == 43) {
+            val draft = pendingDraft
+            pendingDraft = null
+            val destination = data?.data
+            if (resultCode == RESULT_OK && destination != null && draft != null) saveNewDocument(destination,draft)
+            else if (resultCode == RESULT_OK) details.text = "Draft unavailable; create the document again"
+            return
+        }
         if (requestCode != 42 || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         selected = uri
