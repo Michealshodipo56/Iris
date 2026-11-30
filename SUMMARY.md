@@ -44,3 +44,6 @@ RobotView provides a native animated draggable robot. BellAlert synthesizes a di
 
 ## Gesture support
 Added bounded directional swipes through Android AccessibilityService, requiring approval and fresh matching screen snapshots. Dispatch acceptance is not proof of completion; manual verification remains required. Build and device verification pending.
+
+## Visual tasks and build baseline
+Android CI run 46421112621 passed tests, lint and APK assembly at validation PR #1, before document creation and visual changes. PR #1 merged. `Visual task <goal>` now requests explicit one-shot screenshot-sharing consent, captures on Android 11+, checks the screen snapshot before and after, compresses a JPEG in memory and sends it only on the first planning request to a compatible vision provider. Subsequent requests use accessibility labels. No screenshot history or automatic coordinate clicks. Cancelled queued requests are discarded. New visual code needs compilation and physical-device testing; full-display screenshots may contain sensitive information. Existing document creation is also pending build verification.
