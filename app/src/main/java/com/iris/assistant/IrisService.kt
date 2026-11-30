@@ -25,7 +25,16 @@ class IrisService : AccessibilityService() {
     private var sessionTitle: String? = null
     private fun titleOf(nodes: List<Node>): String? = nodes.filter { it.isVisibleToUser && !it.isEditable && it.viewIdResourceName?.substringAfterLast("/") in setOf("conversation_title", "chat_title", "toolbar_title") }.mapNotNull { it.text?.toString()?.trim()?.takeIf(String::isNotEmpty) }.distinct().singleOrNull()
     private val prefs by lazy { getSharedPreferences("iris_status", MODE_PRIVATE) }
-    private fun status(value: String) { prefs.edit().putString("last_status", value).apply() }
+    private fun status(value: String) {
+        prefs.edit().putString("last_status", value).apply()
+        val mood = when {
+            value.contains("COMPLETED") || value.contains("completion label detected") || value.contains("notification matched") -> RobotView.Mood.DONE
+            value.contains("BLOCKED",true) || value.contains("failed",true) || value.contains("timed out",true) -> RobotView.Mood.BLOCKED
+            value.startsWith("Monitoring") || value.startsWith("Watching") -> RobotView.Mood.WORKING
+            else -> RobotView.Mood.IDLE
+        }
+        companionOverlay?.setMood(mood)
+    }
     private var limit = 10
     private var pendingFingerprint: String? = null
     private var pendingSince = 0L
@@ -82,7 +91,7 @@ class IrisService : AccessibilityService() {
                         } else { status("AI task: " + result); bell.ring() }
                     }
                     if (action is TaskEngine.Action.Open && AppLauncher(this).resolve(action.name) != null && !((getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked)) execute()
-                    else companionOverlay?.confirmAction(action.toString(), execute, { plannerSession?.cancel() })
+                    else { companionOverlay?.setMood(RobotView.Mood.WAITING); companionOverlay?.confirmAction(action.toString(), execute, { plannerSession?.cancel(); companionOverlay?.setMood(RobotView.Mood.IDLE) }) }
                 } else { status("AI task: " + state); bell.ring() }
             }, { error -> status(error); Toast.makeText(this,error,Toast.LENGTH_LONG).show(); bell.ring() })
     }
@@ -94,6 +103,7 @@ class IrisService : AccessibilityService() {
                 else { status("App launch blocked"); bell.ring() }
             } else if (plannerSession != null) {
                 stop("")
+                companionOverlay?.setMood(RobotView.Mood.WORKING)
                 plannerSession?.start(command)
             } else { status("Configure AI provider first"); bell.ring() }
         }, 800)
