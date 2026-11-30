@@ -11,6 +11,10 @@ class ActionDecoderDeviceTest {
         assertEquals(TaskEngine.Action.Report("Observed result"),ActionDecoder.decode("""{"action":"report","message":"Observed result"}"""))
         assertEquals(TaskEngine.Action.Blocked("Missing permission"),ActionDecoder.decode("""{"action":"blocked","reason":"Missing permission"}"""))
     }
+    @Test fun decodesLongPressAndRejectsInvalidIndex() {
+        assertEquals(TaskEngine.Action.LongPress(12),ActionDecoder.decode("""{"action":"long_press","index":12}"""))
+        assertTrue(runCatching { ActionDecoder.decode("""{"action":"long_press","index":-1}""") }.isFailure)
+    }
     @Test fun rejectsBlankOrOversizeReports() {
         assertTrue(runCatching { ActionDecoder.decode("""{"action":"report","message":" "}""") }.isFailure)
         assertTrue(runCatching { ActionDecoder.decode("""{"action":"blocked","reason":42}""") }.isFailure)
