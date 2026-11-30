@@ -11,7 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
 
-class CompanionOverlay(private val context: Context, private val submit: (String) -> Unit, private val stopTask: () -> Unit) {
+class CompanionOverlay(private val context: Context, private val submit: (String) -> Unit, private val stopTask: () -> Unit, private val progress: () -> String = { "No AI task" }) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var mood = RobotView.Mood.IDLE
     fun setMood(value: RobotView.Mood) { mood = value; (view as? RobotView)?.mood = value }
@@ -65,7 +65,9 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         val panel = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL; setPadding(20,20,20,20); setBackgroundColor(0xffe9edf5.toInt()) }
         val title = TextView(context).apply { text="Iris — command panel"; setTextColor(0xff17223b.toInt()) }
         val input = EditText(context).apply { hint="What should I do?"; minWidth=240; maxLines=4 }
-        panel.addView(title); panel.addView(input)
+        panel.addView(title)
+        panel.addView(TextView(context).apply { text=progress(); setTextColor(0xff17223b.toInt()); maxWidth=600; maxLines=8 })
+        panel.addView(input)
         panel.addView(Button(context).apply { text="Submit"; setOnClickListener { val command=input.text.toString().trim(); if(command.isNotEmpty()) { show(); submit(command) } } })
         panel.addView(Button(context).apply { text="Microphone"; setOnClickListener {
             show()

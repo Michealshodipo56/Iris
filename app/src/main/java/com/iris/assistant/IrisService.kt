@@ -175,7 +175,7 @@ class IrisService : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
         companionOverlay?.hide()
-        companionOverlay = CompanionOverlay(this, ::submitCommand, ::cancelAll)
+        companionOverlay = CompanionOverlay(this, ::submitCommand, ::cancelAll) { plannerSession?.progress() ?: "No AI task" }
         runCatching { companionOverlay?.show() }
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
