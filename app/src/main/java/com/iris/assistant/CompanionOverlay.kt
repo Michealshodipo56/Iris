@@ -23,7 +23,7 @@ class CompanionOverlay(private val context: Context, private val submit: (String
     fun hide() { view?.let { runCatching { wm.removeView(it) } }; view = null }
     fun show() {
         hide()
-        val b = Button(context).apply { text = "Iris"; contentDescription = "Open Iris commands"; setOnClickListener { expand() } }
+        val b = RobotView(context).apply { setOnClickListener { expand() } }
         val lp = params(false)
         var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
         b.setOnTouchListener { v, e ->
