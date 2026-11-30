@@ -32,3 +32,6 @@ Planner.kt defines a provider-independent suspend interface and bounded JSON act
 
 ## Remote planner transport
 RemotePlanner supports caller-configured HTTPS OpenAI-compatible chat completions, bounded responses, timeouts, no redirects, strict action decoding and omission of editable field labels. Screen labels may still contain sensitive information: explicit consent and provider settings must precede activation. No endpoint or credentials configured; no UI wiring or live model test yet. Invoke on worker thread. CI pending.
+
+## Planner session coordinator
+PlannerSession runs model requests on a worker thread and returns proposals to the main thread, invalidates late results after cancellation, and requests the next action only after verification. UI approval, provider configuration and concrete verification remain to be wired. CI not verified.
