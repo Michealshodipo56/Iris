@@ -9,6 +9,9 @@ import android.os.SystemClock
 import kotlin.math.sin
 
 class RobotView(context: Context): View(context) {
+    enum class Mood { IDLE, WORKING, WAITING, DONE, BLOCKED }
+    var mood = Mood.IDLE
+        set(value) { field = value; invalidate() }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
     init { isClickable = true; contentDescription = "Open Iris commands" }
@@ -28,8 +31,14 @@ class RobotView(context: Context): View(context) {
         canvas.drawRoundRect(11f,19f,61f,55f,15f,15f,paint)
         paint.color = Color.rgb(22,35,55)
         canvas.drawRoundRect(17f,25f,55f,49f,10f,10f,paint)
-        paint.color = Color.rgb(98,224,211)
-        val eye = if (phase > 2850) 1f else 4f
+        paint.color = when (mood) {
+            Mood.IDLE -> Color.rgb(98,224,211)
+            Mood.WORKING -> Color.rgb(100,170,255)
+            Mood.WAITING -> Color.rgb(255,195,90)
+            Mood.DONE -> Color.rgb(110,235,145)
+            Mood.BLOCKED -> Color.rgb(255,115,115)
+        }
+        val eye = if (phase > 2850) 1f else if (mood == Mood.WORKING) 3f else 4f
         canvas.drawRoundRect(24f,33f-eye,31f,33f+eye,3f,3f,paint)
         canvas.drawRoundRect(41f,33f-eye,48f,33f+eye,3f,3f,paint)
         canvas.drawRoundRect(32f,42f,40f,44f,1f,1f,paint)
