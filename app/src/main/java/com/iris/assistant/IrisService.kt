@@ -50,8 +50,8 @@ class IrisService : AccessibilityService() {
         prefs.edit().putString("last_status", value).apply()
         val mood = when {
             value.contains("COMPLETED") || value.contains("completion label detected") || value.contains("notification matched") -> RobotView.Mood.DONE
-            value.contains("BLOCKED",true) || value.contains("failed",true) || value.contains("timed out",true) -> RobotView.Mood.BLOCKED
-            value.startsWith("Monitoring") || value.startsWith("Watching") -> RobotView.Mood.WORKING
+            value.contains("BLOCKED",true) || value.contains("failed",true) || value.contains("timed out",true) || value.contains("unavailable",true) -> RobotView.Mood.BLOCKED
+            value.startsWith("Monitoring") || value.startsWith("Watching") || value.startsWith("Planning") || value.startsWith("Replanning") || value.startsWith("Submitted") -> RobotView.Mood.WORKING
             else -> RobotView.Mood.IDLE
         }
         companionOverlay?.setMood(mood)
@@ -197,6 +197,7 @@ class IrisService : AccessibilityService() {
                     companionOverlay?.confirmAction("Allow automatic scrolling in recognized lists for this task? Other screen actions still require approval.", {
                         if (plannerSession === session && session.isCurrent(token)) {
                             companionOverlay?.setMood(RobotView.Mood.WORKING)
+                            status("Planning routine task")
                             session.start(goal,routineNavigation = true)
                         }
                     }, { if (plannerSession === session && session.isCurrent(token)) session.cancel() })
@@ -215,7 +216,7 @@ class IrisService : AccessibilityService() {
                             ScreenCapture.capture(this,expected) { image ->
                                 if (plannerSession === session && session.isCurrent(token)) {
                                     if (image == null) { status("Screenshot failed or screen changed"); bell.ring() }
-                                    else { companionOverlay?.setMood(RobotView.Mood.WORKING); session.start(goal,image,expected) }
+                                    else { status("Planning visual task"); session.start(goal,image,expected) }
                                 }
                             }
                         }
@@ -239,7 +240,7 @@ class IrisService : AccessibilityService() {
                 else { status("App launch blocked"); bell.ring() }
             }
             plannerSession != null -> {
-                companionOverlay?.setMood(RobotView.Mood.WORKING)
+                status("Planning AI task")
                 plannerSession?.start(command)
             }
             else -> { status("Configure AI provider first or enter an installed app name"); bell.ring() }
