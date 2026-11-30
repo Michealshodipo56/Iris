@@ -9,7 +9,7 @@ import android.view.accessibility.AccessibilityNodeInfo as Node
 
 /** In-memory observations only. Never include password fields. */
 class ScreenController(private val service: AccessibilityService) : DeviceControls {
-    data class Element(val index: Int, val role: String, val label: String, val clickable: Boolean, val editable: Boolean, val scrollable: Boolean, val canCopy: Boolean = false, val canPaste: Boolean = false, val canScrollForward: Boolean = false, val canScrollBackward: Boolean = false, val textDigest: String? = null, val clickTarget: Int? = null, val resourceId: String = "", val bounds: String = "", val longClickable: Boolean = false, val focused: Boolean = false, val canSubmit: Boolean = false, val canSelectAll: Boolean = false)
+    data class Element(val index: Int, val role: String, val label: String, val clickable: Boolean, val editable: Boolean, val scrollable: Boolean, val canCopy: Boolean = false, val canPaste: Boolean = false, val canScrollForward: Boolean = false, val canScrollBackward: Boolean = false, val textDigest: String? = null, val clickTarget: Int? = null, val resourceId: String = "", val bounds: String = "", val longClickable: Boolean = false, val focused: Boolean = false, val canSubmit: Boolean = false, val canSelectAll: Boolean = false, val textLength: Int = -1, val selectionStart: Int = -1, val selectionEnd: Int = -1)
     data class Snapshot(val packageName: String, val windowId: Int, val elements: List<Element>)
     private fun available(): Boolean {
         val lock = service.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
@@ -57,7 +57,8 @@ class ScreenController(private val service: AccessibilityService) : DeviceContro
     }
     private fun describe(n: Node, i: Int, all: List<Node>) = Element(i, n.className?.toString().orEmpty(),
         (n.contentDescription ?: n.text ?: "").toString().take(500), n.isClickable, n.isEditable, n.isScrollable, n.actionList.any { it.id == Node.ACTION_COPY }, n.isEditable && n.actionList.any { it.id == Node.ACTION_PASTE }, n.actionList.any { it.id == Node.ACTION_SCROLL_FORWARD }, n.actionList.any { it.id == Node.ACTION_SCROLL_BACKWARD }, if (n.isEditable) digest(n.text?.toString().orEmpty()) else null,
-        clickTarget(n,i,all),n.viewIdResourceName.orEmpty().take(200),rect(n).flattenToString(),n.isLongClickable,n.isFocused,canSubmit(n),n.isEditable && n.actionList.any { it.id == Node.ACTION_SET_SELECTION })
+        clickTarget(n,i,all),n.viewIdResourceName.orEmpty().take(200),rect(n).flattenToString(),n.isLongClickable,n.isFocused,canSubmit(n),n.isEditable && n.actionList.any { it.id == Node.ACTION_SET_SELECTION },
+        if(n.isEditable) n.text?.length ?: -1 else -1, if(n.isEditable) n.textSelectionStart else -1, if(n.isEditable) n.textSelectionEnd else -1)
     override fun observe(): Snapshot? {
         if (!available()) return null
         val root = service.rootInActiveWindow ?: return null

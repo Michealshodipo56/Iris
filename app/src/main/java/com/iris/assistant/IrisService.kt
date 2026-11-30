@@ -52,6 +52,8 @@ class IrisService : AccessibilityService() {
     }
     private var companionOverlay: CompanionOverlay? = null
     private var plannerSession: PlannerSession? = null
+    private var expectedScroll: ScrollEvidence.Expected? = null
+    private var matchedScroll = false
     private var notificationTimeout: Runnable? = null
     private var monitoringNotification = false
     private var monitorGeneration = 0L
@@ -95,8 +97,8 @@ class IrisService : AccessibilityService() {
             status("Monitoring foreground completion for " + request.minutes + " minutes")
         }
     }
-    fun disconnectPlanner() { plannerSession?.close(); plannerSession = null; companionOverlay?.show() }
-    fun cancelAll() { stopMonitoring(); plannerSession?.cancel(); stop("Stopped by user"); companionOverlay?.setMood(RobotView.Mood.IDLE); companionOverlay?.show() }
+    fun disconnectPlanner() { expectedScroll = null; matchedScroll = false; plannerSession?.close(); plannerSession = null; companionOverlay?.show() }
+    fun cancelAll() { expectedScroll = null; matchedScroll = false; stopMonitoring(); plannerSession?.cancel(); stop("Stopped by user"); companionOverlay?.setMood(RobotView.Mood.IDLE); companionOverlay?.show() }
     fun configurePlanner(endpoint: String, model: String, key: String) {
         disconnectPlanner()
         plannerSession = PlannerSession(TaskEngine(ScreenController(this), AppLauncher(this)), RemotePlanner(endpoint,model,key),
@@ -109,6 +111,8 @@ class IrisService : AccessibilityService() {
                         companionOverlay?.setMood(RobotView.Mood.WORKING)
                         val expected = (action as? TaskEngine.Action.Open)?.let { AppLauncher(this).resolve(it.name) }
                         val before = ScreenController(this).observe()
+                        expectedScroll = ScrollEvidence.expected(action,before,SystemClock.uptimeMillis())
+                        matchedScroll = false
                         val result = session.approve()
                         if (result == TaskEngine.State.RUNNING) {
                             status("Replanning after screen change")
@@ -117,11 +121,12 @@ class IrisService : AccessibilityService() {
                         } else if (result == TaskEngine.State.VERIFYING) {
                             fun checkResult(attempt: Int) {
                                 if (plannerSession !== session || !session.isCurrent(token)) return
-                                val verified = ActionVerifier.verify(action,before,ScreenController(this).observe(),expected)
-                                if (verified == ActionVerifier.Result.VERIFIED) session.verify(true)
-                                else if (attempt < 3 && (action is TaskEngine.Action.Open || action is TaskEngine.Action.Type || action is TaskEngine.Action.Scroll)) {
+                                val verified = ActionVerifier.verify(action,before,ScreenController(this).observe(),expected,matchedScroll)
+                                if (verified == ActionVerifier.Result.VERIFIED) { expectedScroll = null; session.verify(true) }
+                                else if (attempt < 3 && (action is TaskEngine.Action.Open || action is TaskEngine.Action.Type || action is TaskEngine.Action.Scroll || action is TaskEngine.Action.SelectAll)) {
                                     handler.postDelayed({ checkResult(attempt+1) },1000)
                                 } else {
+                                    expectedScroll = null
                                     companionOverlay?.setMood(RobotView.Mood.WAITING)
                                     companionOverlay?.verifyAction { success ->
                                         if (plannerSession === session && session.isCurrent(token)) {
@@ -143,6 +148,7 @@ class IrisService : AccessibilityService() {
         val command = raw.trim()
         if (command.isEmpty() || command.length > 10000) return
         stop("")
+        expectedScroll = null; matchedScroll = false
         plannerSession?.cancel()
         stopMonitoring()
         val launcher = AppLauncher(this)
@@ -208,6 +214,19 @@ class IrisService : AccessibilityService() {
         runCatching { companionOverlay?.show() }
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (android.os.Build.VERSION.SDK_INT >= 28 && event?.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+            val expectation = expectedScroll
+            if (expectation != null && !matchedScroll && event.eventTime >= expectation.start) {
+                val source = event.source
+                if (source != null) {
+                    val bounds = android.graphics.Rect().also { source.getBoundsInScreen(it) }
+                    val evidence = ScrollEvidence.Event(event.packageName?.toString().orEmpty(),event.windowId,
+                        source.className?.toString().orEmpty(),source.viewIdResourceName.orEmpty(),bounds.flattenToString(),
+                        event.eventTime,event.scrollDeltaX,event.scrollDeltaY)
+                    matchedScroll = ScrollEvidence.matches(expectation,evidence)
+                }
+            }
+        }
         if (started && event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName?.toString() != "com.openai.chatgpt") stop("Window changed")
     }
     override fun onInterrupt() { cancelAll(); status("Interrupted") }
