@@ -17,7 +17,7 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
     private var busy = false
     private val journal = TaskJournal()
     private var currentAction: TaskEngine.Action? = null
-    fun progress(): String = "Verified actions: " + journal.verifiedCount + " / 40\n" + journal.context()
+    fun progress(): String = "Task: " + engine.state.name + "\nVerified actions: " + journal.verifiedCount + " (limit: 40 attempts)\n" + journal.context()
     private var routine = false
     private var timeout: Runnable? = null
     @Volatile private var closed = false
@@ -79,7 +79,7 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
     fun approve(): TaskEngine.State {
         val state = engine.approve()
         if (state == TaskEngine.State.COMPLETED || state == TaskEngine.State.BLOCKED) {
-            currentAction?.let { journal.outcome(it,state == TaskEngine.State.COMPLETED && it != TaskEngine.Action.Finish) }
+            if (state == TaskEngine.State.BLOCKED) currentAction?.let { journal.outcome(it,false) }
             currentAction = null
         }
         return state
