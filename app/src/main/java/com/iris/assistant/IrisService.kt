@@ -49,9 +49,17 @@ class IrisService : AccessibilityService() {
             { action, state ->
                 if (state == TaskEngine.State.AWAITING_CONFIRMATION) {
                     companionOverlay?.confirmAction(action.toString(), {
-                        val result = plannerSession?.approve()
+                        val session = plannerSession
+                        val expected = (action as? TaskEngine.Action.Open)?.let { AppLauncher(this).resolve(it.name) }
+                        val result = session?.approve()
                         if (result == TaskEngine.State.VERIFYING) {
-                            handler.postDelayed({ companionOverlay?.verifyAction { success -> plannerSession?.verify(success) } }, 1000)
+                            handler.postDelayed({
+                                if (plannerSession === session) {
+                                    val verified = ActionVerifier.verify(action, null, ScreenController(this).observe(), expected)
+                                    if (verified == ActionVerifier.Result.VERIFIED) session?.verify(true)
+                                    else companionOverlay?.verifyAction { success -> if (plannerSession === session) session?.verify(success) }
+                                }
+                            }, 1000)
                         } else { status("AI task: " + result); bell.ring() }
                     }, { plannerSession?.cancel() })
                 } else { status("AI task: " + state); bell.ring() }
