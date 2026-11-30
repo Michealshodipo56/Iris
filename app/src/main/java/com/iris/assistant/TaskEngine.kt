@@ -1,0 +1,57 @@
+package com.iris.assistant
+
+/** One verified action per observation. The planner cannot execute Android actions directly. */
+class TaskEngine(private val screen: ScreenController, private val apps: AppLauncher) {
+    sealed interface Action {
+        data class Open(val name: String): Action
+        data class Click(val index: Int): Action
+        data class Type(val index: Int, val text: String): Action
+        data class Scroll(val index: Int, val forward: Boolean): Action
+        data object Back: Action
+        data object Home: Action
+        data object Finish: Action
+    }
+    enum class State { IDLE, RUNNING, AWAITING_CONFIRMATION, VERIFYING, COMPLETED, BLOCKED, CANCELLED }
+    var state = State.IDLE
+        private set
+    private var steps = 0
+    private var pending: Pair<Action, ScreenController.Snapshot?>? = null
+    fun start() {
+        check(state !in setOf(State.RUNNING, State.AWAITING_CONFIRMATION, State.VERIFYING))
+        steps = 0; pending = null; state = State.RUNNING
+    }
+    fun cancel() { pending = null; state = State.CANCELLED }
+    fun observe(): ScreenController.Snapshot? = screen.observe()
+    fun propose(action: Action, snapshot: ScreenController.Snapshot?): State {
+        if (state != State.RUNNING) return state
+        if (steps >= 40) { state = State.BLOCKED; return state }
+        if (action == Action.Finish) { state = State.COMPLETED; return state }
+        // Conservative initial policy: all mutations require explicit approval.
+        pending = action to snapshot
+        state = State.AWAITING_CONFIRMATION
+        return state
+    }
+    fun approve(): State {
+        if (state != State.AWAITING_CONFIRMATION) return state
+        val (action, snapshot) = pending ?: run { state = State.BLOCKED; return state }
+        pending = null
+        val ok = runCatching {
+            when (action) {
+                is Action.Open -> apps.open(action.name)
+                is Action.Click -> snapshot?.let { screen.click(it, action.index) } == true
+                is Action.Type -> snapshot?.let { screen.type(it, action.index, action.text) } == true
+                is Action.Scroll -> snapshot?.let { screen.scroll(it, action.index, action.forward) } == true
+                Action.Back -> screen.back()
+                Action.Home -> screen.home()
+                Action.Finish -> false
+            }
+        }.getOrDefault(false)
+        steps++
+        state = if (ok) State.VERIFYING else State.BLOCKED
+        return state
+    }
+    fun verified(success: Boolean): State {
+        if (state == State.VERIFYING) state = if (success) State.RUNNING else State.BLOCKED
+        return state
+    }
+}
