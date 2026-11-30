@@ -14,6 +14,17 @@ import kotlin.math.abs
 class CompanionOverlay(private val context: Context, private val submit: (String) -> Unit, private val stopTask: () -> Unit, private val progress: () -> String = { "No AI task" }) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val density = context.resources.displayMetrics.density
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var moodLabel: TextView? = null
+    private var progressLabel: TextView? = null
+    private val refresh = object : Runnable {
+        override fun run() {
+            val label = progressLabel ?: return
+            val latest = progress()
+            if (label.text.toString() != latest) label.text = latest
+            handler.postDelayed(this,1000L)
+        }
+    }
     private fun dp(value: Int) = (value*density).toInt()
     private fun rounded(color: Int, radius: Int, stroke: Int? = null) =
         android.graphics.drawable.GradientDrawable().apply {
@@ -40,7 +51,14 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         }
     private fun present(panel: LinearLayout, focus: Boolean) {
         val dm=context.resources.displayMetrics
-        val scroll=android.widget.ScrollView(context).apply {
+        val maxHeight = (dm.heightPixels * 0.72f).toInt().coerceAtLeast(1)
+        val scroll=object : android.widget.ScrollView(context) {
+            override fun onMeasure(widthMeasureSpec: Int,heightMeasureSpec: Int) {
+                val requested = android.view.View.MeasureSpec.getSize(heightMeasureSpec)
+                val limit = if (requested > 0) minOf(requested,maxHeight) else maxHeight
+                super.onMeasure(widthMeasureSpec,android.view.View.MeasureSpec.makeMeasureSpec(limit,android.view.View.MeasureSpec.AT_MOST))
+            }
+        }.apply {
             isFillViewport=false
             addView(panel,android.widget.FrameLayout.LayoutParams(-1,-2))
         }
@@ -53,7 +71,12 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         wm.addView(scroll,lp); view=scroll
     }
     private var mood = RobotView.Mood.IDLE
-    fun setMood(value: RobotView.Mood) { mood = value; (view as? RobotView)?.mood = value }
+    fun setMood(value: RobotView.Mood) {
+        mood = value
+        (view as? RobotView)?.mood = value
+        moodLabel?.text = moodText()
+    }
+    private fun moodText() = mood.name.lowercase().replaceFirstChar { it.uppercase() }
     private var view: android.view.View? = null
     private var x = 12
     private var y = 180
@@ -61,17 +84,24 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         if (focus) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
         PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.LEFT; this.x = this@CompanionOverlay.x; this.y = this@CompanionOverlay.y }
-    fun hide() { view?.let { runCatching { wm.removeView(it) } }; view = null }
+    fun hide() {
+        handler.removeCallbacks(refresh)
+        moodLabel = null; progressLabel = null
+        view?.let { runCatching { wm.removeView(it) } }; view = null
+    }
     fun show() {
         hide()
         val b = RobotView(context).apply { mood = this@CompanionOverlay.mood; setOnClickListener { expand() } }
+        val dm = context.resources.displayMetrics
+        x = x.coerceIn(0,(dm.widthPixels-dp(72)).coerceAtLeast(0))
+        y = y.coerceIn(0,(dm.heightPixels-dp(72)).coerceAtLeast(0))
         val lp = params(false)
         var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
         b.setOnTouchListener { v, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = x; oy = y; moved = false; true }
                 MotionEvent.ACTION_MOVE -> {
-                    if (abs(e.rawX-sx)+abs(e.rawY-sy)>12) moved = true
+                    if (abs(e.rawX-sx)+abs(e.rawY-sy)>android.view.ViewConfiguration.get(context).scaledTouchSlop) moved = true
                     if (moved) {
                         val dm = context.resources.displayMetrics
                         x = (ox+e.rawX-sx).toInt().coerceIn(0,(dm.widthPixels-v.width).coerceAtLeast(0))
@@ -104,12 +134,13 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         hide()
         val panel=panel()
         panel.addView(caption("Iris",23f))
-        panel.addView(caption(mood.name.lowercase().replaceFirstChar { it.uppercase() },13f))
-        panel.addView(caption(progress(),12f))
+        moodLabel = caption(moodText(),13f).also { panel.addView(it) }
+        progressLabel = caption(progress(),12f).apply { setTextIsSelectable(true) }.also { panel.addView(it) }
         val input=EditText(context).apply {
             hint="What should I do?"
             textSize=16f
             minLines=2; maxLines=4
+            filters = arrayOf(android.text.InputFilter.LengthFilter(10000))
             setPadding(dp(12),dp(10),dp(12),dp(10))
             background=rounded(0xffffffff.toInt(),12,0xffd6e0ea.toInt())
         }
@@ -125,5 +156,6 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         panel.addView(actionButton("Stop current task",false) { stopTask(); show() })
         panel.addView(actionButton("Collapse",false) { show() })
         present(panel,true)
+        handler.post(refresh)
     }
 }
