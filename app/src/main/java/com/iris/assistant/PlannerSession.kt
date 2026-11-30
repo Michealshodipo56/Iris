@@ -16,20 +16,24 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
     private var generation = 0L
     private var busy = false
     private var closed = false
-    fun start(goal: String) {
+    fun start(goal: String, image: String? = null, expected: ScreenController.Snapshot? = null) {
         check(!closed)
         cancel()
         engine.start(goal)
-        request("Task started")
+        if (image != null && engine.observe() != expected) { engine.cancel(); onError("Screen changed before visual planning"); return }
+        request("Task started",image)
     }
-    fun request(previous: String) {
+    fun request(previous: String, image: String? = null) {
         if (closed || busy || engine.state != TaskEngine.State.RUNNING) return
         val token = generation
         val snapshot = engine.observe()
         val goal = engine.currentGoal()
         busy = true
         worker.execute {
-            val operation: suspend () -> TaskEngine.Action = { planner.next(goal, snapshot, previous) }
+            val operation: suspend () -> TaskEngine.Action = {
+                if (image != null && planner is RemotePlanner) planner.nextVisual(goal,snapshot,previous,image)
+                else planner.next(goal,snapshot,previous)
+            }
             operation.startCoroutine(object : Continuation<TaskEngine.Action> {
                 override val context = EmptyCoroutineContext
                 override fun resumeWith(result: Result<TaskEngine.Action>) {
