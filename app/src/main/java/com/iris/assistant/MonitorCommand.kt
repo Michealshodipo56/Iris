@@ -5,6 +5,9 @@ object MonitorCommand {
     enum class Mode { SCREEN, NOTIFICATION, EITHER }
     data class Request(val mode: Mode, val label: String, val minutes: Int)
     private val duration = Regex("\\s+for\\s+(\\d{1,3})\\s+minutes?$", RegexOption.IGNORE_CASE)
+    fun isWatch(raw: String): Boolean = listOf("watch","notify me when","alert me when").any {
+        raw.trim().equals(it,true) || raw.trim().startsWith(it+" ",true)
+    }
     fun parse(raw: String): Request? {
         val input = raw.trim()
         val prefixes = listOf(
