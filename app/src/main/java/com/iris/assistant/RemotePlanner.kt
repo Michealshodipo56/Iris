@@ -14,7 +14,7 @@ class RemotePlanner(private val endpoint: String, private val model: String, pri
         screen?.elements?.forEach { e ->
             elements.put(JSONObject().put("index", e.index).put("role", e.role)
                 .put("label", if (e.editable) "" else e.label).put("clickable", e.clickable)
-                .put("editable", e.editable).put("scrollable", e.scrollable))
+                .put("editable", e.editable).put("scrollable", e.scrollable).put("canCopy",e.canCopy).put("canPaste",e.canPaste))
         }
         val observation = JSONObject().put("goal", goal).put("package", screen?.packageName ?: "")
             .put("elements", elements).put("previousResult", previousResult)
