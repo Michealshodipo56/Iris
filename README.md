@@ -1,16 +1,31 @@
 # Iris
 
-Android personal automation companion. Initial milestone: user-started, bounded ChatGPT continuation in the active conversation, with explicit stop controls and no bypass of service limits. Future adapters: Termux, files, email, voice and general device actions.
+Android floating AI companion for user-directed device tasks. Iris combines text and push-to-talk commands, accessibility-based controls, optional screenshots, bounded task planning and monitoring, and a distinctive attention bell. No spoken responses.
 
-Development status: prototype; physical-device validation required.
+## Current status
 
-## Install and test
-1. Open https://github.com/Michealshodipo56/Iris-/actions and select a successful Android CI run.
-2. Download iris-debug, extract the ZIP and install the APK. Allow installation from your chosen source only if needed.
-3. Enable Iris in Android Accessibility settings. Android may require allowing restricted settings for sideloaded apps; do not bypass managed-device restrictions.
-4. Open a disposable ChatGPT conversation and run Inspect ChatGPT controls first. Review the local report.
-5. Follow docs/DEVICE_TEST.md. Start with one submission and supervise it. Stop if any unexpected behavior occurs.
+Prototype for Android 8+ (visual tasks and editor submission require Android 11+). Android compilation, lint, unit tests and Android 13 emulator smoke tests passed in [CI run 46469801348](https://github.com/Michealshodipo56/Iris-/actions/runs/46469801348). Real-app automation, including ChatGPT and Termux, remains unverified. The task engine requires approval for consequential actions and stops on uncertain execution.
 
-Build locally with JDK 17, Android SDK 35 and Gradle 8.9: gradle testDebugUnitTest lintDebug assembleDebug.
+## Install and try
 
-No successful build or physical-device test has been verified yet. Termux and general-purpose automation are future work.
+1. Download the [validated APK archive](https://github.com/Michealshodipo56/Iris-/actions/runs/46469801348/artifacts/15403230636), extract and install. Development signing may require uninstalling an older incompatible build; uninstalling removes app data.
+2. Enable Iris in Android Accessibility settings. Respect device restrictions and keep the device unlocked during interactive tasks.
+3. Tap the floating robot. Try `open Calculator` (use the exact installed application name).
+4. Configure a compatible HTTPS chat-completions provider in Iris settings for AI planning. Read the screen-sharing consent; API credentials are session-only.
+5. Try a non-sensitive read-only task. Review every action and result. For a local capability report in another app, enter `inspect screen` (available in the device-readiness update), then open Iris settings and View control report.
+6. Use `watch "Download complete" for 15 minutes` for exact-label foreground monitoring. Optional notification access supports notification watches.
+7. For a one-time screenshot, enter `visual task` followed by your goal; approve screen sharing explicitly.
+8. Use Stop current task to cancel. See [device acceptance tests](DEVICE_TESTING.md) before relying on cross-app automation.
+
+The ChatGPT continuation supervisor is separate from general AI tasks and requires verified conversation identity. It does not circumvent service limits.
+
+## Build
+
+JDK 17, Android SDK 35 and Gradle 8.9.
+
+```sh
+gradle testDebugUnitTest lintDebug assembleDebug
+gradle connectedDebugAndroidTest
+```
+
+GitHub Actions publishes build artifacts and emulator reports. A private signing key is required for stable APK upgrades.
