@@ -17,7 +17,8 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
     private var busy = false
     private val journal = TaskJournal()
     private var currentAction: TaskEngine.Action? = null
-    fun progress(): String = "Task: " + engine.state.name + "\nVerified actions: " + journal.verifiedCount + " (limit: 40 attempts)\n" + journal.context()
+    private var taskResult: String? = null
+    fun progress(): String = "Task: " + engine.state.name + "\nVerified actions: " + journal.verifiedCount + " (limit: 40 attempts)\n" + journal.context() + (taskResult?.let { "\n\nAI result:\n" + it } ?: "")
     private var routine = false
     private var timeout: Runnable? = null
     @Volatile private var closed = false
@@ -62,7 +63,12 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
                                 onError("AI task blocked: repeated action on unchanged screen")
                             } else {
                                 currentAction = action
-                                onProposal(action, engine.propose(action, snapshot))
+                                val state = engine.propose(action,snapshot)
+                                if (action is TaskEngine.Action.Blocked && state == TaskEngine.State.BLOCKED) {
+                                    taskResult = action.reason
+                                    currentAction = null
+                                }
+                                onProposal(action,state)
                             }
                         }, {
                             engine.cancel()
@@ -79,6 +85,9 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
     fun canAutoNavigate(action: TaskEngine.Action): Boolean = routine && engine.canAutoNavigate(action)
     fun approve(): TaskEngine.State {
         val state = engine.approve()
+        if (state == TaskEngine.State.COMPLETED && currentAction is TaskEngine.Action.Report) {
+            taskResult = (currentAction as TaskEngine.Action.Report).message
+        }
         if (state == TaskEngine.State.COMPLETED || state == TaskEngine.State.BLOCKED) {
             if (state == TaskEngine.State.BLOCKED) currentAction?.let { journal.outcome(it,false) }
             currentAction = null
@@ -97,6 +106,6 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
         if (engine.verified(success) == TaskEngine.State.RUNNING) request("Previous action verified")
         else if (engine.state == TaskEngine.State.BLOCKED) onError("Action verification failed")
     }
-    fun cancel() { generation++; busy = false; routine = false; currentAction = null; timeout?.let { main.removeCallbacks(it) }; timeout = null; engine.cancel() }
+    fun cancel() { generation++; busy = false; routine = false; currentAction = null; taskResult = null; timeout?.let { main.removeCallbacks(it) }; timeout = null; engine.cancel() }
     fun close() { cancel(); closed = true; worker.shutdownNow() }
 }

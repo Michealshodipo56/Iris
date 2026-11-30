@@ -29,6 +29,8 @@ object ActionDecoder {
             "swipe" -> TaskEngine.Action.Swipe(string("direction", 5).also { require(it in setOf("up","down","left","right")) })
             "back" -> TaskEngine.Action.Back
             "home" -> TaskEngine.Action.Home
+            "report" -> TaskEngine.Action.Report(string("message",4000))
+            "blocked" -> TaskEngine.Action.Blocked(string("reason",1000))
             "finish" -> TaskEngine.Action.Finish
             else -> throw IllegalArgumentException("Unsupported action")
         }

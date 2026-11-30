@@ -1,0 +1,19 @@
+package com.iris.assistant
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.Assert.*
+
+@RunWith(AndroidJUnit4::class)
+class ActionDecoderDeviceTest {
+    @Test fun decodesReportAndBlocker() {
+        assertEquals(TaskEngine.Action.Report("Observed result"),ActionDecoder.decode("""{"action":"report","message":"Observed result"}"""))
+        assertEquals(TaskEngine.Action.Blocked("Missing permission"),ActionDecoder.decode("""{"action":"blocked","reason":"Missing permission"}"""))
+    }
+    @Test fun rejectsBlankOrOversizeReports() {
+        assertTrue(runCatching { ActionDecoder.decode("""{"action":"report","message":" "}""") }.isFailure)
+        assertTrue(runCatching { ActionDecoder.decode("""{"action":"blocked","reason":42}""") }.isFailure)
+        assertTrue(runCatching { ActionDecoder.decode("""{"action":"report","message":"""" + "x".repeat(4001) + "\"}") }.isFailure)
+    }
+}

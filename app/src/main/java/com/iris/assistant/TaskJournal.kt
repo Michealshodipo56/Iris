@@ -17,6 +17,8 @@ class TaskJournal {
         is TaskEngine.Action.Swipe -> "swipe " + action.direction
         TaskEngine.Action.Back -> "back"
         TaskEngine.Action.Home -> "home"
+        is TaskEngine.Action.Report -> "report"
+        is TaskEngine.Action.Blocked -> "blocked"
         TaskEngine.Action.Finish -> "finish"
     }
     fun record(action: TaskEngine.Action, snapshot: ScreenController.Snapshot?): Boolean {
