@@ -69,29 +69,32 @@ class IrisService : AccessibilityService() {
         monitor.start(snapshot.packageName,label)
         status("Monitoring foreground completion")
     }
-    fun disconnectPlanner() { plannerSession?.close(); plannerSession = null }
+    fun disconnectPlanner() { plannerSession?.close(); plannerSession = null; companionOverlay?.show() }
+    fun cancelAll() { DownloadMonitorService.cancel(); monitor.stop(); plannerSession?.cancel(); stop("Stopped by user"); companionOverlay?.setMood(RobotView.Mood.IDLE); companionOverlay?.show() }
     fun configurePlanner(endpoint: String, model: String, key: String) {
         disconnectPlanner()
         plannerSession = PlannerSession(TaskEngine(ScreenController(this), AppLauncher(this)), RemotePlanner(endpoint,model,key),
             { action, state ->
                 if (state == TaskEngine.State.AWAITING_CONFIRMATION) {
-                    val execute: () -> Unit = {
-                        val session = plannerSession
+                    val session = plannerSession ?: return@PlannerSession
+                    val token = session.token()
+                    val execute: () -> Unit = execute@{
+                        if (plannerSession !== session || !session.isCurrent(token)) return@execute
                         val expected = (action as? TaskEngine.Action.Open)?.let { AppLauncher(this).resolve(it.name) }
                         val before = ScreenController(this).observe()
                         val result = session?.approve()
                         if (result == TaskEngine.State.VERIFYING) {
                             handler.postDelayed({
-                                if (plannerSession === session) {
+                                if (plannerSession === session && session.isCurrent(token)) {
                                     val verified = ActionVerifier.verify(action, before, ScreenController(this).observe(), expected)
                                     if (verified == ActionVerifier.Result.VERIFIED) session?.verify(true)
-                                    else companionOverlay?.verifyAction { success -> if (plannerSession === session) session?.verify(success) }
+                                    else companionOverlay?.verifyAction { success -> if (plannerSession === session && session.isCurrent(token)) session?.verify(success) }
                                 }
                             }, 1000)
                         } else { status("AI task: " + result); bell.ring() }
                     }
                     if (action is TaskEngine.Action.Open && AppLauncher(this).resolve(action.name) != null && !((getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked)) execute()
-                    else { companionOverlay?.setMood(RobotView.Mood.WAITING); companionOverlay?.confirmAction(action.toString(), execute, { plannerSession?.cancel(); companionOverlay?.setMood(RobotView.Mood.IDLE) }) }
+                    else { companionOverlay?.setMood(RobotView.Mood.WAITING); companionOverlay?.confirmAction(action.toString(), execute, { if (plannerSession === session && session.isCurrent(token)) session.cancel(); companionOverlay?.setMood(RobotView.Mood.IDLE) }) }
                 } else { status("AI task: " + state); bell.ring() }
             }, { error -> status(error); Toast.makeText(this,error,Toast.LENGTH_LONG).show(); bell.ring() })
     }
@@ -136,7 +139,7 @@ class IrisService : AccessibilityService() {
         if (started && event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName?.toString() != "com.openai.chatgpt") stop("Window changed")
     }
     override fun onInterrupt() { stop("Interrupted") }
-    override fun onDestroy() { DownloadMonitorService.cancel(); monitor.stop(); disconnectPlanner(); companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
+    override fun onDestroy() { DownloadMonitorService.cancel(); monitor.stop(); plannerSession?.close(); plannerSession = null; companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
     fun armDiagnostics() {
         stop("")
         val b = Button(this).apply {
