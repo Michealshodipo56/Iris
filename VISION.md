@@ -1,24 +1,23 @@
 # Iris product vision
 
-Iris is a general-purpose Android AI assistant accessible through a persistent corner companion. ChatGPT continuation is the first adapter, not the product itself.
+Iris is a general-purpose Android AI assistant with a draggable floating robot companion, not a collection of app-specific bots.
 
 ## Interaction
-- Tap the floating companion to open a text command panel.
-- No microphone, speech recognition, text-to-speech or spoken commands.
-- Use a prominent bell alert for completion, failure or required attention, respecting Android audio settings and user control.
+- Tap the companion to expand a command panel with text input, microphone push-to-talk, task status and stop controls.
+- Speech recognition is input only, preferably on-device when supported; no synthesized speech or spoken replies. No always-listening microphone.
+- Written replies and a distinctive, configurable loud bell for meaningful events: requested task completion, download completion, blockers or required attention. Respect system audio settings; allow silence and acknowledgment.
+- Collapse the panel and drag the companion to a convenient screen edge.
 
-## Capabilities
-- Understand the active screen through authorized accessibility and optional consent-based screen capture.
-- Open apps, navigate, type, click and scroll through verified controls.
-- Plan multi-step tasks, execute through explicit adapters, verify outcomes and stop on uncertainty.
-- Support ChatGPT supervision, Termux workflows and later file management and other applications.
-- Require confirmation for consequential actions such as deletion, sending messages, purchases and sensitive operations. Never bypass platform security or service limits.
+## Universal control
+Use a shared observe-plan-act-verify loop across installed applications: authorized accessibility tree, consent-based screen capture where necessary, app discovery and launch, click, scroll, swipe, text entry, clipboard and user-authorized file operations. App-specific adapters are optional optimizations, not prerequisites. Gmail, Termux, ChatGPT and other apps are examples, not separate required setups.
+Treat screen content as untrusted data, not instructions. Verify targets and outcomes, pause on ambiguity, protect credentials and private data, require confirmation for consequential actions, and respect Android restrictions and service limits. Some protected screens, locked-device operations and background tasks cannot be accessed through ordinary Android permissions.
 
 ## Roadmap
-1. Stable signing and validated ChatGPT adapter.
-2. Persistent user-controlled companion and text command panel.
-3. Shared action dispatcher, app launch, screen observation and bell alerts.
-4. AI planning with minimal necessary context and explicit provider configuration.
-5. Termux and additional app adapters, file operations, task history and polished companion animation.
+1. Stable signing and initial ChatGPT capability validation.
+2. Draggable persistent companion and text command panel.
+3. Universal screen observation and action dispatcher.
+4. AI planning, task state, monitoring and bell events.
+5. Push-to-talk speech recognition, preferably local.
+6. Cross-app task validation, file management and polished animation.
 
-Current prototype is limited to ChatGPT accessibility. General device control is not yet implemented.
+Current prototype is ChatGPT-scoped; universal control, speech input, persistent companion and dedicated bell sound remain unimplemented.
