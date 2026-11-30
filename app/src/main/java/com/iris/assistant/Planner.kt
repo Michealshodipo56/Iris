@@ -23,6 +23,7 @@ object ActionDecoder {
         return when (json.getString("action")) {
             "open" -> TaskEngine.Action.Open(string("name", 200))
             "click" -> TaskEngine.Action.Click(index())
+            "long_press" -> TaskEngine.Action.LongPress(index())
             "type" -> TaskEngine.Action.Type(index(), string("text", 10000))
             "scroll" -> TaskEngine.Action.Scroll(index(), json.get("forward") as Boolean)
             "copy", "paste" -> TaskEngine.Action.Clipboard(index(),json.getString("action"))
