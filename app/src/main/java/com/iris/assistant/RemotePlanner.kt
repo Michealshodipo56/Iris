@@ -38,7 +38,8 @@ class RemotePlanner(private val endpoint: String, private val model: String, pri
             connection.setRequestProperty("Content-Type","application/json")
             if (apiKey.isNotBlank()) connection.setRequestProperty("Authorization","Bearer " + apiKey)
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            require(connection.responseCode in 200..299) { "Planner request failed" }
+            val code = connection.responseCode
+            if (code !in 200..299) throw PlannerFailure.fromHttp(code)
             val response = connection.inputStream.bufferedReader().use { reader ->
                 val out = StringBuilder()
                 val buffer = CharArray(4096)
