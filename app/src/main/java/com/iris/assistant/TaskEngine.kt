@@ -36,6 +36,11 @@ class TaskEngine(private val screen: ScreenController, private val apps: AppLaun
         state = State.AWAITING_CONFIRMATION
         return state
     }
+    fun canAutoNavigate(action: Action): Boolean {
+        val proposal = pending ?: return false
+        return state == State.AWAITING_CONFIRMATION && proposal.first == action &&
+            proposal.second == screen.observe() && RoutinePolicy.allows(action,proposal.second)
+    }
     fun approve(): State {
         if (state != State.AWAITING_CONFIRMATION) return state
         val (action, snapshot) = pending ?: run { state = State.BLOCKED; return state }
@@ -49,8 +54,8 @@ class TaskEngine(private val screen: ScreenController, private val apps: AppLaun
                 is Action.Scroll -> snapshot?.let { screen.scroll(it, action.index, action.forward) } == true
                 is Action.Clipboard -> snapshot?.let { screen.clipboard(it,action.index,action.operation) } == true
                 is Action.Swipe -> snapshot?.let { screen.swipe(it,action.direction) } == true
-                Action.Back -> screen.back()
-                Action.Home -> screen.home()
+                Action.Back -> snapshot != null && screen.observe() == snapshot && screen.back()
+                Action.Home -> snapshot != null && screen.observe() == snapshot && screen.home()
                 Action.Finish -> false
             }
         }.getOrDefault(false)
