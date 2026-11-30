@@ -110,7 +110,11 @@ class IrisService : AccessibilityService() {
                         val expected = (action as? TaskEngine.Action.Open)?.let { AppLauncher(this).resolve(it.name) }
                         val before = ScreenController(this).observe()
                         val result = session.approve()
-                        if (result == TaskEngine.State.VERIFYING) {
+                        if (result == TaskEngine.State.RUNNING) {
+                            status("Replanning after screen change")
+                            companionOverlay?.setMood(RobotView.Mood.WORKING)
+                            session.replanUnexecutedAction()
+                        } else if (result == TaskEngine.State.VERIFYING) {
                             fun checkResult(attempt: Int) {
                                 if (plannerSession !== session || !session.isCurrent(token)) return
                                 val verified = ActionVerifier.verify(action,before,ScreenController(this).observe(),expected)

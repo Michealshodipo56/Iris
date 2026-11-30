@@ -17,13 +17,14 @@ class TaskEngine(private val screen: ScreenController, private val apps: AppLaun
     var state = State.IDLE
         private set
     private var steps = 0
+    private var replans = 0
     private var goal: String = ""
     fun currentGoal(): String = goal
     private var pending: Pair<Action, ScreenController.Snapshot?>? = null
     fun start(instruction: String) {
         require(instruction.isNotBlank() && instruction.length <= 10000)
         check(state !in setOf(State.RUNNING, State.AWAITING_CONFIRMATION, State.VERIFYING))
-        goal = instruction; steps = 0; pending = null; state = State.RUNNING
+        goal = instruction; steps = 0; replans = 0; pending = null; state = State.RUNNING
     }
     fun cancel() { pending = null; goal = ""; state = State.CANCELLED }
     fun observe(): ScreenController.Snapshot? = screen.observe()
@@ -65,6 +66,11 @@ class TaskEngine(private val screen: ScreenController, private val apps: AppLaun
         if (state != State.AWAITING_CONFIRMATION) return state
         val (action, snapshot) = pending ?: run { state = State.BLOCKED; return state }
         pending = null
+        when (RecoveryPolicy.decide(action,snapshot,screen.observe(),replans)) {
+            RecoveryPolicy.Decision.REPLAN -> { replans++; state = State.RUNNING; return state }
+            RecoveryPolicy.Decision.BLOCK -> { state = State.BLOCKED; return state }
+            RecoveryPolicy.Decision.PROCEED -> Unit
+        }
         if (action == Action.Finish) { state = State.COMPLETED; return state }
         val ok = runCatching {
             when (action) {
