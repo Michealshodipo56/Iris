@@ -1,7 +1,7 @@
 package com.iris.assistant
 
 /** One verified action per observation. The planner cannot execute Android actions directly. */
-class TaskEngine(private val screen: ScreenController, private val apps: AppLauncher) {
+class TaskEngine(private val screen: DeviceControls, private val apps: ApplicationControls) {
     sealed interface Action {
         data class Open(val name: String): Action
         data class Click(val index: Int): Action

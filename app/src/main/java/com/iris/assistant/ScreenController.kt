@@ -8,7 +8,7 @@ import android.os.PowerManager
 import android.view.accessibility.AccessibilityNodeInfo as Node
 
 /** In-memory observations only. Never include password fields. */
-class ScreenController(private val service: AccessibilityService) {
+class ScreenController(private val service: AccessibilityService) : DeviceControls {
     data class Element(val index: Int, val role: String, val label: String, val clickable: Boolean, val editable: Boolean, val scrollable: Boolean, val canCopy: Boolean = false, val canPaste: Boolean = false, val canScrollForward: Boolean = false, val canScrollBackward: Boolean = false, val textDigest: String? = null, val clickTarget: Int? = null, val resourceId: String = "", val bounds: String = "", val longClickable: Boolean = false, val focused: Boolean = false, val canSubmit: Boolean = false, val canSelectAll: Boolean = false)
     data class Snapshot(val packageName: String, val windowId: Int, val elements: List<Element>)
     private fun available(): Boolean {
@@ -58,7 +58,7 @@ class ScreenController(private val service: AccessibilityService) {
     private fun describe(n: Node, i: Int, all: List<Node>) = Element(i, n.className?.toString().orEmpty(),
         (n.contentDescription ?: n.text ?: "").toString().take(500), n.isClickable, n.isEditable, n.isScrollable, n.actionList.any { it.id == Node.ACTION_COPY }, n.isEditable && n.actionList.any { it.id == Node.ACTION_PASTE }, n.actionList.any { it.id == Node.ACTION_SCROLL_FORWARD }, n.actionList.any { it.id == Node.ACTION_SCROLL_BACKWARD }, if (n.isEditable) digest(n.text?.toString().orEmpty()) else null,
         clickTarget(n,i,all),n.viewIdResourceName.orEmpty().take(200),rect(n).flattenToString(),n.isLongClickable,n.isFocused,canSubmit(n),n.isEditable && n.actionList.any { it.id == Node.ACTION_SET_SELECTION })
-    fun observe(): Snapshot? {
+    override fun observe(): Snapshot? {
         if (!available()) return null
         val root = service.rootInActiveWindow ?: return null
         val pkg = root.packageName?.toString() ?: return null
@@ -73,19 +73,19 @@ class ScreenController(private val service: AccessibilityService) {
         if (current.mapIndexed { i,n -> describe(n,i,current) } != snapshot.elements) return null
         return current.getOrNull(index)
     }
-    fun click(snapshot: Snapshot, index: Int): Boolean {
+    override fun click(snapshot: Snapshot, index: Int): Boolean {
         val resolved = ControlPolicy.clickIndex(snapshot,index) ?: return false
         return target(snapshot,resolved)?.takeIf { it.isClickable }?.performAction(Node.ACTION_CLICK) == true
     }
     private fun canSubmit(n: Node): Boolean =
         android.os.Build.VERSION.SDK_INT >= 30 && n.isEditable && n.isFocused && !n.isPassword &&
             n.actionList.any { it.id == Node.AccessibilityAction.ACTION_IME_ENTER.id }
-    fun submitEditor(snapshot: Snapshot, index: Int): Boolean {
+    override fun submitEditor(snapshot: Snapshot, index: Int): Boolean {
         if (android.os.Build.VERSION.SDK_INT < 30 || !EditorPolicy.canSubmit(snapshot,index)) return false
         val node = target(snapshot,index)?.takeIf { canSubmit(it) } ?: return false
         return node.performAction(Node.AccessibilityAction.ACTION_IME_ENTER.id)
     }
-    fun selectAll(snapshot: Snapshot,index: Int): Boolean {
+    override fun selectAll(snapshot: Snapshot,index: Int): Boolean {
         if (!EditorPolicy.canSelectAll(snapshot,index)) return false
         val node = target(snapshot,index)?.takeIf { it.isEditable && it.isFocused && !it.isPassword } ?: return false
         val length = node.text?.length ?: return false
@@ -95,19 +95,19 @@ class ScreenController(private val service: AccessibilityService) {
             putInt(Node.ACTION_ARGUMENT_SELECTION_END_INT,length)
         })
     }
-    fun longPress(snapshot: Snapshot, index: Int): Boolean =
+    override fun longPress(snapshot: Snapshot, index: Int): Boolean =
         target(snapshot,index)?.takeIf { it.isLongClickable && !it.isPassword }?.performAction(Node.ACTION_LONG_CLICK) == true
-    fun type(snapshot: Snapshot, index: Int, text: String): Boolean {
+    override fun type(snapshot: Snapshot, index: Int, text: String): Boolean {
         val n = target(snapshot,index)?.takeIf { it.isEditable && !it.isPassword } ?: return false
         if (text.length > 10000) return false
         return n.performAction(Node.ACTION_SET_TEXT, Bundle().apply {
             putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,text)
         })
     }
-    fun scroll(snapshot: Snapshot, index: Int, forward: Boolean): Boolean =
+    override fun scroll(snapshot: Snapshot, index: Int, forward: Boolean): Boolean =
         target(snapshot,index)?.takeIf { it.isScrollable }?.performAction(
             if (forward) Node.ACTION_SCROLL_FORWARD else Node.ACTION_SCROLL_BACKWARD) == true
-    fun clipboard(snapshot: Snapshot, index: Int, operation: String): Boolean {
+    override fun clipboard(snapshot: Snapshot, index: Int, operation: String): Boolean {
         val node = target(snapshot,index) ?: return false
         if (node.isPassword) return false
         val action = when (operation) {
@@ -118,7 +118,7 @@ class ScreenController(private val service: AccessibilityService) {
         if (node.actionList.none { it.id == action }) return false
         return node.performAction(action)
     }
-    fun swipe(snapshot: Snapshot, direction: String): Boolean {
+    override fun swipe(snapshot: Snapshot, direction: String): Boolean {
         if (observe() != snapshot) return false
         val root = service.rootInActiveWindow ?: return false
         val bounds = android.graphics.Rect().also { root.getBoundsInScreen(it) }
@@ -139,6 +139,6 @@ class ScreenController(private val service: AccessibilityService) {
             .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path,0,400)).build()
         return service.dispatchGesture(gesture,null,null)
     }
-    fun back(): Boolean = available() && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-    fun home(): Boolean = available() && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+    override fun back(): Boolean = available() && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+    override fun home(): Boolean = available() && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
 }
