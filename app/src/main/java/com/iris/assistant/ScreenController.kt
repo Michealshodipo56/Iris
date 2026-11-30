@@ -58,6 +58,27 @@ class ScreenController(private val service: AccessibilityService) {
     fun scroll(snapshot: Snapshot, index: Int, forward: Boolean): Boolean =
         target(snapshot,index)?.takeIf { it.isScrollable }?.performAction(
             if (forward) Node.ACTION_SCROLL_FORWARD else Node.ACTION_SCROLL_BACKWARD) == true
+    fun swipe(snapshot: Snapshot, direction: String): Boolean {
+        if (observe() != snapshot) return false
+        val root = service.rootInActiveWindow ?: return false
+        val bounds = android.graphics.Rect().also { root.getBoundsInScreen(it) }
+        if (bounds.width() < 100 || bounds.height() < 100) return false
+        val x = bounds.exactCenterX()
+        val y = bounds.exactCenterY()
+        val dx = bounds.width() * 0.25f
+        val dy = bounds.height() * 0.25f
+        val path = android.graphics.Path()
+        when (direction) {
+            "up" -> { path.moveTo(x,y+dy); path.lineTo(x,y-dy) }
+            "down" -> { path.moveTo(x,y-dy); path.lineTo(x,y+dy) }
+            "left" -> { path.moveTo(x+dx,y); path.lineTo(x-dx,y) }
+            "right" -> { path.moveTo(x-dx,y); path.lineTo(x+dx,y) }
+            else -> return false
+        }
+        val gesture = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path,0,400)).build()
+        return service.dispatchGesture(gesture,null,null)
+    }
     fun back(): Boolean = available() && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
     fun home(): Boolean = available() && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
 }
