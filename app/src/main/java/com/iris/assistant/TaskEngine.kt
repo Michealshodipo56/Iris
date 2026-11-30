@@ -7,6 +7,7 @@ class TaskEngine(private val screen: ScreenController, private val apps: AppLaun
         data class Click(val index: Int): Action
         data class Type(val index: Int, val text: String): Action
         data class Scroll(val index: Int, val forward: Boolean): Action
+        data class Clipboard(val index: Int, val operation: String): Action
         data class Swipe(val direction: String): Action
         data object Back: Action
         data object Home: Action
@@ -46,6 +47,7 @@ class TaskEngine(private val screen: ScreenController, private val apps: AppLaun
                 is Action.Click -> snapshot?.let { screen.click(it, action.index) } == true
                 is Action.Type -> snapshot?.let { screen.type(it, action.index, action.text) } == true
                 is Action.Scroll -> snapshot?.let { screen.scroll(it, action.index, action.forward) } == true
+                is Action.Clipboard -> snapshot?.let { screen.clipboard(it,action.index,action.operation) } == true
                 is Action.Swipe -> snapshot?.let { screen.swipe(it,action.direction) } == true
                 Action.Back -> screen.back()
                 Action.Home -> screen.home()
