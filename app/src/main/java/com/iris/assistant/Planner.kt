@@ -1,0 +1,34 @@
+package com.iris.assistant
+
+import org.json.JSONObject
+
+interface Planner {
+    suspend fun next(goal: String, screen: ScreenController.Snapshot?, previousResult: String): TaskEngine.Action
+}
+
+object ActionDecoder {
+    fun decode(raw: String): TaskEngine.Action {
+        require(raw.length <= 16000)
+        val json = JSONObject(raw)
+        fun index(): Int {
+            val value = json.get("index")
+            require(value is Int && value in 0..1499)
+            return value
+        }
+        fun string(key: String, max: Int): String {
+            val value = json.get(key)
+            require(value is String && value.isNotBlank() && value.length <= max)
+            return value
+        }
+        return when (json.getString("action")) {
+            "open" -> TaskEngine.Action.Open(string("name", 200))
+            "click" -> TaskEngine.Action.Click(index())
+            "type" -> TaskEngine.Action.Type(index(), string("text", 10000))
+            "scroll" -> TaskEngine.Action.Scroll(index(), json.get("forward") as Boolean)
+            "back" -> TaskEngine.Action.Back
+            "home" -> TaskEngine.Action.Home
+            "finish" -> TaskEngine.Action.Finish
+            else -> throw IllegalArgumentException("Unsupported action")
+        }
+    }
+}
