@@ -21,6 +21,12 @@ class ActionDecoderDeviceTest {
         assertTrue(runCatching { ActionDecoder.decode("""{"action":"submit_editor","index":-1}""") }.isFailure)
         assertTrue(runCatching { ActionDecoder.decode("""{"action":"select_all","index":1500}""") }.isFailure)
     }
+    @Test fun decodesBoundedWait() {
+        assertEquals(TaskEngine.Action.Wait(10),ActionDecoder.decode("""{"action":"wait","seconds":10}"""))
+        assertTrue(runCatching { ActionDecoder.decode("""{"action":"wait","seconds":0}""") }.isFailure)
+        assertTrue(runCatching { ActionDecoder.decode("""{"action":"wait","seconds":31}""") }.isFailure)
+        assertTrue(runCatching { ActionDecoder.decode("""{"action":"wait","seconds":"10"}""") }.isFailure)
+    }
     @Test fun rejectsBlankOrOversizeReports() {
         assertTrue(runCatching { ActionDecoder.decode("""{"action":"report","message":" "}""") }.isFailure)
         assertTrue(runCatching { ActionDecoder.decode("""{"action":"blocked","reason":42}""") }.isFailure)
