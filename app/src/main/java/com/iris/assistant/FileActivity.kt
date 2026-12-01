@@ -12,6 +12,11 @@ class FileActivity : Activity() {
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
     override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
     private var pendingDraft: String? = null
+    private var pendingSource: android.net.Uri? = null
+    private var selectionGeneration = 0L
+    private data class Retained(val selected: android.net.Uri?, val draft: String?, val source: android.net.Uri?)
+    @Deprecated("Retain picker state in memory during configuration changes")
+    override fun onRetainNonConfigurationInstance(): Any = Retained(selected,pendingDraft,pendingSource)
     private fun createText(initial: String = "", editing: Boolean = false) {
         val editor = EditText(this).apply {
             hint = "Enter text for a new document"
@@ -25,15 +30,17 @@ class FileActivity : Activity() {
             .setView(editor).setNegativeButton("Cancel",null)
             .setPositiveButton("Choose save location") { _, _ ->
                 pendingDraft = editor.text.toString()
+                pendingSource = if(editing) selected else null
                 runCatching {
                     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
                         .putExtra(Intent.EXTRA_TITLE,if (editing) "iris-edited.txt" else "iris-note.txt"),43)
-                }.onFailure { pendingDraft = null; details.text = "Document picker unavailable" }
+                }.onFailure { pendingDraft = null; pendingSource = null; details.text = "Document picker unavailable" }
             }.show()
     }
     private fun editCopy() {
         val uri = selected ?: run { details.text = "Choose a document first"; return }
+        val generation = ++selectionGeneration
         details.text = "Reading text document locally…"
         worker.execute {
             val result = runCatching {
@@ -42,7 +49,7 @@ class FileActivity : Activity() {
                 input.use { TextDocument.read(it) }
             }
             runOnUiThread {
-                if (isDestroyed || isFinishing || selected != uri) return@runOnUiThread
+                if (isDestroyed || isFinishing || selected != uri || generation != selectionGeneration) return@runOnUiThread
                 result.fold({ createText(it,editing=true) }, {
                     details.text = "Editing requires a valid UTF-8 text document of at most 65,536 characters."
                 })
@@ -61,11 +68,10 @@ class FileActivity : Activity() {
     }
     private fun preview() {
         val uri = selected ?: return
-        if (contentResolver.getType(uri)?.startsWith("text/") != true) {
-            details.text = "Preview is limited to text documents."; return
-        }
+        val generation = ++selectionGeneration
         worker.execute {
             val value = runCatching {
+                if (contentResolver.getType(uri)?.startsWith("text/") != true) return@runCatching "Preview is limited to text documents."
                 contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
                     val buffer = CharArray(16385)
                     var n = 0
@@ -77,7 +83,7 @@ class FileActivity : Activity() {
                     String(buffer,0,minOf(n,16384)) + if (n > 16384) "\n[Preview truncated]" else ""
                 } ?: "Unable to open document"
             }.getOrDefault("Unable to read document")
-            runOnUiThread { if (!isDestroyed && selected == uri) details.text = value }
+            runOnUiThread { if (!isDestroyed && selected == uri && generation == selectionGeneration) details.text = value }
         }
     }
     private fun share() {
@@ -93,11 +99,16 @@ class FileActivity : Activity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        (lastNonConfigurationInstance as? Retained)?.let {
+            selected = it.selected; pendingDraft = it.draft; pendingSource = it.source
+        }
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24,32,24,24) }
         details = TextView(this).apply { text = "Select a document to inspect its name, size and type locally." }
         panel.addView(details)
         panel.addView(Button(this).apply { text = "Choose document"; setOnClickListener {
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 42)
+            selectionGeneration++
+            runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 42) }
+                .onFailure { details.text = "Document picker unavailable" }
         } })
         panel.addView(Button(this).apply { text = "Preview text locally"; setOnClickListener { preview() } })
         panel.addView(Button(this).apply { text = "Share selected document"; setOnClickListener { share() } })
@@ -105,6 +116,7 @@ class FileActivity : Activity() {
         panel.addView(Button(this).apply { text = "Edit and save a copy"; setOnClickListener { editCopy() } })
         panel.addView(Button(this).apply { text = "Close"; setOnClickListener { finish() } })
         setContentView(ScrollView(this).apply { addView(panel) })
+        selected?.let { showMetadata(it) }
     }
     @Deprecated("Activity result API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -112,9 +124,11 @@ class FileActivity : Activity() {
         if (requestCode == 43) {
             val draft = pendingDraft
             pendingDraft = null
+            val source = pendingSource
+            pendingSource = null
             val destination = data?.data
             if (resultCode == RESULT_OK && destination != null && draft != null) {
-                if (destination == selected) details.text = "Choose a new document; the original was not changed"
+                if (destination == source || destination == selected) details.text = "Choose a new document; the original was not changed"
                 else saveNewDocument(destination,draft)
             }
             else if (resultCode == RESULT_OK) details.text = "Draft unavailable; create the document again"
@@ -123,7 +137,13 @@ class FileActivity : Activity() {
         if (requestCode != 42 || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         selected = uri
-        details.text = runCatching {
+        showMetadata(uri)
+    }
+    private fun showMetadata(uri: android.net.Uri) {
+        val generation = ++selectionGeneration
+        details.text = "Reading document information…"
+        worker.execute {
+        val result = runCatching {
             var name = "Unknown"
             var size = "Unknown"
             contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE),null,null,null)?.use { c ->
@@ -134,5 +154,7 @@ class FileActivity : Activity() {
             }
             "Name: " + name + "\nSize: " + size + "\nType: " + (contentResolver.getType(uri) ?: "Unknown")
         }.getOrDefault("Document metadata unavailable")
+        runOnUiThread { if (!isDestroyed && selected == uri && generation == selectionGeneration) details.text = result }
+        }
     }
 }
