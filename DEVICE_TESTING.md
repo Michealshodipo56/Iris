@@ -41,3 +41,6 @@ The JVM integration suite uses deterministic device doubles to exercise a ChatGP
 - Open the floating panel during a monitoring session and confirm its status updates without closing it. Collapse the panel and verify refresh stops.
 - Rotate the device and reopen the robot; the floating control must remain on screen. Test long task reports and the keyboard on a small screen; approval and cancellation buttons must remain reachable by scrolling.
 - Confirm that expanding the panel during an interactive task does not cause an unintended action. Real accessibility overlay behavior still requires device validation.
+
+## Local document editing
+Choose a disposable UTF-8 text file, select Edit and save a copy, make a small change, and save to a new location using the Android picker. Verify both the new content and unchanged original. Cancel the picker and verify no write occurs. Try a larger or invalid UTF-8 document and confirm editing is refused. No document contents are sent to the AI provider by this utility.

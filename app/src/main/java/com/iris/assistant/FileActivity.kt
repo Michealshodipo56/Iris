@@ -12,24 +12,42 @@ class FileActivity : Activity() {
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
     override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
     private var pendingDraft: String? = null
-    private fun createText() {
+    private fun createText(initial: String = "", editing: Boolean = false) {
         val editor = EditText(this).apply {
             hint = "Enter text for a new document"
+            setText(initial)
             minLines = 5
             maxLines = 10
             gravity = android.view.Gravity.TOP
-            filters = arrayOf(android.text.InputFilter.LengthFilter(65536))
+            filters = arrayOf(android.text.InputFilter.LengthFilter(TextDocument.MAX_CHARS))
         }
-        android.app.AlertDialog.Builder(this).setTitle("Create text document")
+        android.app.AlertDialog.Builder(this).setTitle(if (editing) "Edit and save a copy" else "Create text document")
             .setView(editor).setNegativeButton("Cancel",null)
             .setPositiveButton("Choose save location") { _, _ ->
                 pendingDraft = editor.text.toString()
                 runCatching {
                     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
-                        .putExtra(Intent.EXTRA_TITLE,"iris-note.txt"),43)
+                        .putExtra(Intent.EXTRA_TITLE,if (editing) "iris-edited.txt" else "iris-note.txt"),43)
                 }.onFailure { pendingDraft = null; details.text = "Document picker unavailable" }
             }.show()
+    }
+    private fun editCopy() {
+        val uri = selected ?: run { details.text = "Choose a document first"; return }
+        details.text = "Reading text document locally…"
+        worker.execute {
+            val result = runCatching {
+                require(contentResolver.getType(uri)?.startsWith("text/") == true)
+                val input = contentResolver.openInputStream(uri) ?: error("Document unavailable")
+                input.use { TextDocument.read(it) }
+            }
+            runOnUiThread {
+                if (isDestroyed || isFinishing || selected != uri) return@runOnUiThread
+                result.fold({ createText(it,editing=true) }, {
+                    details.text = "Editing requires a valid UTF-8 text document of at most 65,536 characters."
+                })
+            }
+        }
     }
     private fun saveNewDocument(uri: android.net.Uri, draft: String) {
         worker.execute {
@@ -84,6 +102,7 @@ class FileActivity : Activity() {
         panel.addView(Button(this).apply { text = "Preview text locally"; setOnClickListener { preview() } })
         panel.addView(Button(this).apply { text = "Share selected document"; setOnClickListener { share() } })
         panel.addView(Button(this).apply { text = "Create text document"; setOnClickListener { createText() } })
+        panel.addView(Button(this).apply { text = "Edit and save a copy"; setOnClickListener { editCopy() } })
         panel.addView(Button(this).apply { text = "Close"; setOnClickListener { finish() } })
         setContentView(ScrollView(this).apply { addView(panel) })
     }
@@ -94,7 +113,10 @@ class FileActivity : Activity() {
             val draft = pendingDraft
             pendingDraft = null
             val destination = data?.data
-            if (resultCode == RESULT_OK && destination != null && draft != null) saveNewDocument(destination,draft)
+            if (resultCode == RESULT_OK && destination != null && draft != null) {
+                if (destination == selected) details.text = "Choose a new document; the original was not changed"
+                else saveNewDocument(destination,draft)
+            }
             else if (resultCode == RESULT_OK) details.text = "Draft unavailable; create the document again"
             return
         }
