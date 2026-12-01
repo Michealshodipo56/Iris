@@ -3,3 +3,8 @@
 local.properties
 *.jks
 .idea/
+
+*.keystore
+*.p12
+*.pfx
+*.jks.base64
