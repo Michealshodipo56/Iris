@@ -15,6 +15,7 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile private var generation = 0L
     private var busy = false
+    private var rejectedProposals = 0
     private val journal = TaskJournal()
     private var currentAction: TaskEngine.Action? = null
     private var taskResult: String? = null
@@ -26,6 +27,7 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
         check(!closed)
         cancel()
         journal.reset()
+        rejectedProposals = 0
         currentAction = null
         engine.start(goal)
         routine = routineNavigation
@@ -58,7 +60,16 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
                         if (closed || token != generation) return@post
                         busy = false
                         result.fold({ action ->
-                            if (!journal.record(action,snapshot)) {
+                            val rejection = ProposalPolicy.rejection(action,snapshot)
+                            if (rejection != null) {
+                                rejectedProposals++
+                                if (rejectedProposals >= 3) {
+                                    engine.cancel()
+                                    onError("AI task blocked: unsupported proposals")
+                                } else {
+                                    request("Previous proposal rejected before dispatch: " + rejection + ". Nothing executed. Choose a supported action or report a blocker.")
+                                }
+                            } else if (!journal.record(action,snapshot)) {
                                 engine.cancel()
                                 onError("AI task blocked: repeated action on unchanged screen")
                             } else {
@@ -72,7 +83,7 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
                             }
                         }, {
                             engine.cancel()
-                            onError("Planner request failed")
+                            onError(PlannerFailure.describe(it))
                         })
                     }
                 }
