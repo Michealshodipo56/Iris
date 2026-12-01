@@ -7,6 +7,7 @@ object ProposalPolicy {
         if (screen == null) return "No usable screen observation"
         fun element(index: Int) = screen.elements.getOrNull(index)?.takeIf { it.index == index }
         val supported = when(action) {
+            is TaskEngine.Action.Wait -> action.seconds in 1..30
             is TaskEngine.Action.Click -> ControlPolicy.clickIndex(screen,action.index) != null
             is TaskEngine.Action.LongPress -> element(action.index)?.longClickable == true
             is TaskEngine.Action.SubmitEditor -> EditorPolicy.canSubmit(screen,action.index)
