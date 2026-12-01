@@ -10,6 +10,7 @@ class TaskJournal {
     fun reset() { visits.clear(); outcomes.clear(); verifiedCount = 0 }
     fun describe(action: TaskEngine.Action): String = when (action) {
         is TaskEngine.Action.Open -> "open application"
+        is TaskEngine.Action.Wait -> "wait " + action.seconds + " seconds"
         is TaskEngine.Action.Click -> "click control"
         is TaskEngine.Action.LongPress -> "long press control"
         is TaskEngine.Action.SubmitEditor -> "submit editor"

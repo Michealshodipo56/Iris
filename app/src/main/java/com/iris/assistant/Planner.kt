@@ -22,6 +22,11 @@ object ActionDecoder {
         }
         return when (json.getString("action")) {
             "open" -> TaskEngine.Action.Open(string("name", 200))
+            "wait" -> {
+                val seconds = json.get("seconds")
+                require(seconds is Int && seconds in 1..30)
+                TaskEngine.Action.Wait(seconds)
+            }
             "click" -> TaskEngine.Action.Click(index())
             "long_press" -> TaskEngine.Action.LongPress(index())
             "submit_editor" -> TaskEngine.Action.SubmitEditor(index())

@@ -51,7 +51,7 @@ class IrisService : AccessibilityService() {
         val mood = when {
             value.contains("COMPLETED") || value.contains("completion label detected") || value.contains("notification matched") -> RobotView.Mood.DONE
             value.contains("BLOCKED",true) || value.contains("failed",true) || value.contains("timed out",true) || value.contains("unavailable",true) -> RobotView.Mood.BLOCKED
-            value.startsWith("Monitoring") || value.startsWith("Watching") || value.startsWith("Planning") || value.startsWith("Replanning") || value.startsWith("Submitted") -> RobotView.Mood.WORKING
+            value.startsWith("Monitoring") || value.startsWith("Watching") || value.startsWith("Waiting") || value.startsWith("Planning") || value.startsWith("Replanning") || value.startsWith("Submitted") -> RobotView.Mood.WORKING
             else -> RobotView.Mood.IDLE
         }
         companionOverlay?.setMood(mood)
@@ -148,6 +148,19 @@ class IrisService : AccessibilityService() {
                             status("Replanning after screen change")
                             companionOverlay?.setMood(RobotView.Mood.WORKING)
                             session.replanUnexecutedAction()
+                        } else if (result == TaskEngine.State.VERIFYING && action is TaskEngine.Action.Wait) {
+                            status("Waiting for screen update")
+                            handler.postDelayed({
+                                if (plannerSession === session && session.isCurrent(token)) {
+                                    val after = ScreenController(this).observe()
+                                    if (!deviceAvailable() || before == null || after?.packageName != before.packageName) {
+                                        session.verify(false)
+                                    } else {
+                                        status("Planning after wait")
+                                        session.verify(true)
+                                    }
+                                }
+                            },action.seconds * 1000L)
                         } else if (result == TaskEngine.State.VERIFYING) {
                             fun checkResult(attempt: Int) {
                                 if (plannerSession !== session || !session.isCurrent(token)) return
@@ -169,7 +182,7 @@ class IrisService : AccessibilityService() {
                             handler.postDelayed({ checkResult(1) },1000)
                         } else { status("AI task: " + result); bell.ring() }
                     }
-                    if ((action is TaskEngine.Action.Open && AppLauncher(this).resolve(action.name) != null && !((getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked)) || session.canAutoNavigate(action)) execute()
+                    if ((action is TaskEngine.Action.Open && AppLauncher(this).resolve(action.name) != null && !((getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked)) || action is TaskEngine.Action.Wait || session.canAutoNavigate(action)) execute()
                     else { companionOverlay?.setMood(RobotView.Mood.WAITING); companionOverlay?.confirmAction(session.approvalDescription(action), execute, { if (plannerSession === session && session.isCurrent(token)) session.cancel(); companionOverlay?.setMood(RobotView.Mood.IDLE) }) }
                 } else { status("AI task: " + state); bell.ring() }
             }, { error -> companionOverlay?.show(); status(error); Toast.makeText(this,error,Toast.LENGTH_LONG).show(); bell.ring() })

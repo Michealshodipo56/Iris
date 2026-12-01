@@ -113,9 +113,10 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
     }
     fun verify(success: Boolean) {
         if (engine.state != TaskEngine.State.VERIFYING) return
+        val wasWait = currentAction is TaskEngine.Action.Wait
         currentAction?.let { journal.outcome(it,success) }
         currentAction = null
-        if (engine.verified(success) == TaskEngine.State.RUNNING) request("Previous action verified")
+        if (engine.verified(success) == TaskEngine.State.RUNNING) request(if(wasWait) "Wait elapsed; inspect current screen. Task outcome is not established." else "Previous action verified")
         else if (engine.state == TaskEngine.State.BLOCKED) onError("Action verification failed")
     }
     fun cancel() { generation++; busy = false; routine = false; currentAction = null; taskResult = null; timeout?.let { main.removeCallbacks(it) }; timeout = null; engine.cancel() }

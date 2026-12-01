@@ -82,6 +82,29 @@ class TaskEngineIntegrationTest {
         assertEquals(TaskEngine.State.CANCELLED,engine.approve())
         assertTrue(device.calls.isEmpty())
     }
+    @Test fun boundedWaitDoesNotDispatchAndStopsAtBudget() {
+        val device = FakeDevice()
+        val engine = TaskEngine(device,device)
+        engine.start("Observe a loading screen")
+        repeat(4) {
+            assertEquals(TaskEngine.State.AWAITING_CONFIRMATION,engine.propose(TaskEngine.Action.Wait(30),engine.observe()))
+            assertEquals(TaskEngine.State.VERIFYING,engine.approve())
+            assertTrue(device.calls.isEmpty())
+            assertEquals(TaskEngine.State.RUNNING,engine.verified(true))
+        }
+        assertEquals(TaskEngine.State.BLOCKED,engine.propose(TaskEngine.Action.Wait(1),engine.observe()))
+        assertTrue(device.calls.isEmpty())
+    }
+    @Test fun waitCannotResumeAfterCancellation() {
+        val device = FakeDevice()
+        val engine = TaskEngine(device,device)
+        engine.start("Wait for loading")
+        engine.propose(TaskEngine.Action.Wait(10),engine.observe())
+        engine.approve()
+        engine.cancel()
+        assertEquals(TaskEngine.State.CANCELLED,engine.verified(true))
+        assertTrue(device.calls.isEmpty())
+    }
     @Test fun dispatchFailureStopsTask() {
         val device = FakeDevice()
         val engine = TaskEngine(device,device)

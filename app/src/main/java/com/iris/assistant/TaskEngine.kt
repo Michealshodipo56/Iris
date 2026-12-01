@@ -4,6 +4,7 @@ package com.iris.assistant
 class TaskEngine(private val screen: DeviceControls, private val apps: ApplicationControls) {
     sealed interface Action {
         data class Open(val name: String): Action
+        data class Wait(val seconds: Int): Action
         data class Click(val index: Int): Action
         data class LongPress(val index: Int): Action
         data class SubmitEditor(val index: Int): Action
@@ -23,19 +24,21 @@ class TaskEngine(private val screen: DeviceControls, private val apps: Applicati
         private set
     private var steps = 0
     private var replans = 0
+    private var waitedSeconds = 0
     private var goal: String = ""
     fun currentGoal(): String = goal
     private var pending: Pair<Action, ScreenController.Snapshot?>? = null
     fun start(instruction: String) {
         require(instruction.isNotBlank() && instruction.length <= 10000)
         check(state !in setOf(State.RUNNING, State.AWAITING_CONFIRMATION, State.VERIFYING))
-        goal = instruction; steps = 0; replans = 0; pending = null; state = State.RUNNING
+        goal = instruction; steps = 0; replans = 0; waitedSeconds = 0; pending = null; state = State.RUNNING
     }
     fun cancel() { pending = null; goal = ""; state = State.CANCELLED }
     fun observe(): ScreenController.Snapshot? = screen.observe()
     fun propose(action: Action, snapshot: ScreenController.Snapshot?): State {
         if (state != State.RUNNING) return state
         if (action is Action.Blocked) { pending = null; state = State.BLOCKED; return state }
+        if (action is Action.Wait && (action.seconds !in 1..30 || waitedSeconds + action.seconds > 120)) { state = State.BLOCKED; return state }
         if (steps >= 40) { state = State.BLOCKED; return state }
         if (action == Action.Finish) { pending = action to snapshot; state = State.AWAITING_CONFIRMATION; return state }
         // Conservative initial policy: all mutations require explicit approval.
@@ -52,6 +55,7 @@ class TaskEngine(private val screen: DeviceControls, private val apps: Applicati
         }
         val description = when(action) {
             is Action.Open -> "Open application: " + action.name
+            is Action.Wait -> "Wait " + action.seconds + " seconds, then inspect the screen again"
             is Action.Click -> "Tap: " + target(action.index)
             is Action.LongPress -> "Long press: " + target(action.index)
             is Action.SubmitEditor -> "Submit focused editor using its Enter action: " + target(action.index) + "\nThis may execute a command, send a message or submit a form. Review the current text before approving."
@@ -83,6 +87,12 @@ class TaskEngine(private val screen: DeviceControls, private val apps: Applicati
             RecoveryPolicy.Decision.PROCEED -> Unit
         }
         if (action == Action.Finish || action is Action.Report) { state = State.COMPLETED; return state }
+        if (action is Action.Wait) {
+            waitedSeconds += action.seconds
+            steps++
+            state = State.VERIFYING
+            return state
+        }
         val ok = runCatching {
             when (action) {
                 is Action.Open -> apps.open(action.name)
@@ -96,7 +106,7 @@ class TaskEngine(private val screen: DeviceControls, private val apps: Applicati
                 is Action.Swipe -> snapshot?.let { screen.swipe(it,action.direction) } == true
                 Action.Back -> snapshot != null && screen.observe() == snapshot && screen.back()
                 Action.Home -> snapshot != null && screen.observe() == snapshot && screen.home()
-                Action.Finish, is Action.Report, is Action.Blocked -> false
+                Action.Finish, is Action.Report, is Action.Blocked, is Action.Wait -> false
             }
         }.getOrDefault(false)
         steps++
