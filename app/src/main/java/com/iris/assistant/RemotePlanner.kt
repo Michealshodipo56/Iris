@@ -7,12 +7,17 @@ import javax.net.ssl.HttpsURLConnection
 
 /** Invoke on a worker thread. Credentials and endpoint are supplied by the caller. */
 class RemotePlanner(private val endpoint: String, private val model: String, private val apiKey: String) : Planner {
+    /** A synthetic capability probe; no device observation or personal task is included. */
+    suspend fun testConnection(): Boolean {
+        val action = next("Connection test only. Return report(message) with the message IRIS_CONNECTION_OK. Do not propose any device action.",null,"Synthetic connection test")
+        return action is TaskEngine.Action.Report && action.message.trim() == "IRIS_CONNECTION_OK"
+    }
     override suspend fun next(goal: String, screen: ScreenController.Snapshot?, previousResult: String): TaskEngine.Action {
         return nextVisual(goal,screen,previousResult,null)
     }
     suspend fun nextVisual(goal: String, screen: ScreenController.Snapshot?, previousResult: String, image: String?): TaskEngine.Action {
+        require(ProviderConfiguration.error(endpoint,model,apiKey) == null)
         val url = URL(endpoint)
-        require(url.protocol == "https" && url.userInfo == null)
         val elements = JSONArray()
         screen?.elements?.forEach { e ->
             elements.put(JSONObject().put("index", e.index).put("role", e.role)
