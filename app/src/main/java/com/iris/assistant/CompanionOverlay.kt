@@ -132,6 +132,7 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         panel.addView(actionButton(no,false) { show(); reject() })
         present(panel,false)
     }
+    fun openPanel() { expand() }
     private fun expand() {
         hide()
         val panel=panel()
@@ -145,7 +146,7 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         header.addView(ui.button("Close") { show() },LinearLayout.LayoutParams(dp(74),dp(48)))
         panel.addView(header)
         ui.add(panel,ui.text("What can I do for you?",19f,ui.ink,true),12)
-        ui.add(panel,ui.text("Ask me to do something in your apps.",13f,ui.muted),4)
+        ui.add(panel,ui.text("Speak or type a request. For example, open an app or go back.",13f,ui.muted),4)
         val input=ui.field("Type a request…").apply {
             inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines=2; maxLines=4
