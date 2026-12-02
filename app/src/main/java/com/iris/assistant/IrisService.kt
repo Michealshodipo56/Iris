@@ -26,8 +26,10 @@ class IrisService : AccessibilityService() {
     }
     private val screenOffReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
-            if (intent?.action == android.content.Intent.ACTION_USER_PRESENT) {
-                if (instance === this@IrisService) companionOverlay?.show()
+            if (intent?.action == android.content.Intent.ACTION_USER_PRESENT || intent?.action == android.content.Intent.ACTION_SCREEN_ON) {
+                handler.postDelayed({
+                    if (instance === this@IrisService && deviceAvailable()) companionOverlay?.showIfHidden()
+                },350L)
                 return
             }
             if (intent?.action != android.content.Intent.ACTION_SCREEN_OFF) return
@@ -315,14 +317,14 @@ class IrisService : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
         if (!receiverRegistered) {
-            val filter = android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF).apply { addAction(android.content.Intent.ACTION_USER_PRESENT) }
+            val filter = android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF).apply { addAction(android.content.Intent.ACTION_USER_PRESENT); addAction(android.content.Intent.ACTION_SCREEN_ON) }
             if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(screenOffReceiver,filter,android.content.Context.RECEIVER_NOT_EXPORTED)
             else registerReceiver(screenOffReceiver,filter)
             receiverRegistered = true
         }
         companionOverlay?.hide()
         companionOverlay = CompanionOverlay(this, ::submitAfterCollapse, ::cancelAll) { prefs.getString("last_status","Ready").orEmpty() + "\n" + (localResult ?: plannerSession?.progress() ?: "Ready for a request") }
-        runCatching { companionOverlay?.show() }
+        if(deviceAvailable()) runCatching { companionOverlay?.show() }
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (android.os.Build.VERSION.SDK_INT >= 28 && event?.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
