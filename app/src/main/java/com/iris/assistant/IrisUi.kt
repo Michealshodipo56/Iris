@@ -38,7 +38,7 @@ class IrisUi(private val context: Context) {
     fun button(value: String, primary: Boolean = false, onClick: () -> Unit) = Button(context).apply {
         text = value; isAllCaps = false; textSize = 14f
         typeface = Typeface.create("sans-serif-medium",Typeface.NORMAL)
-        setTextColor(if(primary) background else ink)
+        setTextColor(if(primary) this@IrisUi.background else ink)
         background = ripple(if(primary) accent else raised,14)
         minHeight = dp(48)
         setPadding(dp(14),dp(10),dp(14),dp(10))
