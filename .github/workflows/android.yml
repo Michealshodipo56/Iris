@@ -66,7 +66,21 @@ jobs:
           api-level: 33
           arch: x86_64
           disable-animations: true
-          script: gradle --no-daemon connectedDebugAndroidTest
+          script: |
+            gradle --no-daemon connectedDebugAndroidTest
+            mkdir -p app/build/ui-previews
+            adb shell am start -W -n com.iris.assistant/.MainActivity
+            adb shell input keyevent 224
+            sleep 2
+            adb exec-out screencap -p > app/build/ui-previews/settings.png
+            adb shell input swipe 500 850 500 350 450
+            sleep 1
+            adb exec-out screencap -p > app/build/ui-previews/settings-more.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iris-ui-previews
+          path: app/build/ui-previews/*.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
