@@ -4,11 +4,11 @@ Android floating AI companion for user-directed device tasks. Iris combines text
 
 ## Current status
 
-Prototype for Android 8+ (visual tasks and editor submission require Android 11+). Android compilation, lint, unit tests and Android 13 emulator smoke tests passed in [CI run 46475264066](https://github.com/Michealshodipo56/Iris-/actions/runs/46475264066). Real-app automation, including ChatGPT and Termux, remains unverified. The task engine requires approval for consequential actions and stops on uncertain execution.
+Prototype for Android 8+ (visual tasks and editor submission require Android 11+). Android compilation, lint, unit tests and Android 13 emulator smoke tests passed in [CI run 46629069208](https://github.com/Michealshodipo56/Iris-/actions/runs/46629069208). Real-app automation, including ChatGPT and Termux, remains unverified. The task engine requires approval for consequential actions and stops on uncertain execution.
 
 ## Using Iris
 
-1. Download the [validated APK archive](https://github.com/Michealshodipo56/Iris-/actions/runs/46475264066/artifacts/15405910541), extract and install. Development signing may require uninstalling an older incompatible build; uninstalling removes app data.
+1. Download the [validated APK archive](https://github.com/Michealshodipo56/Iris-/actions/runs/46629069208/artifacts/15479095981), extract and install. This is a development build; uninstalling an incompatible older build removes app data. For regular upgrades use the iris-stable-update artifact after completing [permanent signing setup](SIGNING.md).
 2. Open Iris settings and tap Activate Iris. Enable the Iris accessibility service in Android settings. Return to your apps; the draggable companion is the primary interface. Turn Iris off from the launcher settings whenever you want.
 3. Tap the floating robot, then speak or type a request. Try `please open Calculator`, `show installed apps`, `go back`, or `close this app`. These simple requests do not require an AI provider. Closing an app returns to Home; it does not force-stop its process.
 4. Configure a compatible HTTPS chat-completions provider in Iris settings for AI planning. Read the screen-sharing consent; API credentials are session-only.
@@ -28,4 +28,4 @@ gradle testDebugUnitTest lintDebug assembleDebug
 gradle connectedDebugAndroidTest
 ```
 
-GitHub Actions publishes build artifacts and emulator reports. A private signing key is required for stable APK upgrades.
+GitHub Actions publishes build artifacts and emulator reports. Only main-branch builds verified against the owner's private signing key are published as iris-stable-update; other builds are labeled iris-development-only. See [SIGNING.md](SIGNING.md).
