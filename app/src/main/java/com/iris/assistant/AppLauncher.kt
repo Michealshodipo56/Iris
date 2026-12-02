@@ -12,10 +12,7 @@ class AppLauncher(private val context: Context) : ApplicationControls {
             App(it.loadLabel(pm).toString(), it.activityInfo.packageName)
         }.distinct().sortedBy { it.name.lowercase() }
     }
-    fun resolve(name: String): String? {
-        val matches = installed().filter { it.name.equals(name.trim(), true) || it.packageName.equals(name.trim(), true) }.map { it.packageName }.distinct()
-        return matches.singleOrNull()
-    }
+    fun resolve(name: String): String? = AppNameResolver.resolve(name,installed())
     override fun open(name: String): Boolean {
         val lock = context.getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
         val power = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
