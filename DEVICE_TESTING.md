@@ -52,3 +52,9 @@ Choose a disposable UTF-8 text file, select Edit and save a copy, make a small c
 - Configure a provider explicitly for a compound task; verify that compound requests are not consumed by simple local launch parsing.
 - Turn the screen off, wake it with and without a lock, and verify that the companion reappears only when unlocked. Turn Iris off and verify it disappears and active tasks stop.
 - Record actual screenshots of the launcher and overlay. A CI pass is not a substitute for inspecting the physical-device interface.
+
+## Companion preferences
+- Drag Iris to a different edge, collapse/reopen the panel, and restart the accessibility service. The saved position should remain proportionally consistent.
+- Rotate the unlocked phone; the collapsed robot must remain reachable. Expand and close a panel after rotation to restore the new placement.
+- Change size and reduce motion through Appearance & position. Verify settings persist across app restarts. Reset position returns the robot near the right edge.
+- Mute the attention bell, trigger a completion alert, and check that the visual status still changes without sound. Preview sound must respect system silent mode.
