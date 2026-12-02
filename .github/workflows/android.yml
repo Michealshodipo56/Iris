@@ -15,28 +15,56 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
-      - name: Restore private signing key when configured
-        if: github.event_name != 'pull_request'
+      - name: Restore private signing key on main only
+        id: signing
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           KEYSTORE: ${{ secrets.IRIS_KEYSTORE_BASE64 }}
-          KEY_PASSWORD: ${{ secrets.IRIS_KEYSTORE_PASSWORD }}
+          IRIS_KEYSTORE_PASSWORD: ${{ secrets.IRIS_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE" ]; then
-            test -n "$KEY_PASSWORD"
-            umask 077
-            printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/iris-signing.jks"
-            echo "IRIS_KEYSTORE_PATH=$RUNNER_TEMP/iris-signing.jks" >> "$GITHUB_ENV"
-          else
-            echo "::warning::Development signing only; APK upgrades may require reinstall."
+          set -euo pipefail
+          if [ -z "$KEYSTORE" ] && [ -z "$IRIS_KEYSTORE_PASSWORD" ]; then
+            echo "::warning::No permanent signing key configured. This build is development-only."
+            exit 0
           fi
-      - run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug
+          test -n "$KEYSTORE" && test -n "$IRIS_KEYSTORE_PASSWORD"
+          umask 077
+          printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/iris-signing.jks"
+          keytool -exportcert -keystore "$RUNNER_TEMP/iris-signing.jks" -alias iris -storepass:env IRIS_KEYSTORE_PASSWORD -file "$RUNNER_TEMP/iris-signing-cert.der"
+          echo "IRIS_KEYSTORE_PATH=$RUNNER_TEMP/iris-signing.jks" >> "$GITHUB_ENV"
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+      - name: Build and validate
+        run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug
         env:
           IRIS_VERSION_CODE: ${{ github.run_number }}
-          IRIS_KEYSTORE_PASSWORD: ${{ secrets.IRIS_KEYSTORE_PASSWORD }}
+          IRIS_KEYSTORE_PASSWORD: ${{ steps.signing.outputs.configured == 'true' && secrets.IRIS_KEYSTORE_PASSWORD || '' }}
+      - name: Verify permanent signing certificate
+        if: steps.signing.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          expected=$(sha256sum "$RUNNER_TEMP/iris-signing-cert.der" | awk '{print $1}')
+          actual=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | awk -F ': ' '/^Signer #1 certificate SHA-256 digest:/ {print $2}')
+          test -n "$actual"
+          test "$expected" = "$actual"
+          printf 'SHA-256 signing certificate: %s\n' "$actual" > app/build/outputs/apk/debug/signing-certificate.txt
       - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.configured == 'true'
         with:
-          name: iris-debug
+          name: iris-stable-update
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/signing-certificate.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.configured != 'true'
+        with:
+          name: iris-development-only
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/iris-signing.jks" "$RUNNER_TEMP/iris-signing-cert.der"
   device-smoke:
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
