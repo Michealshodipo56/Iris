@@ -53,9 +53,9 @@ class IrisService : AccessibilityService() {
     private fun status(value: String) {
         prefs.edit().putString("last_status", value).apply()
         val mood = when {
-            value.contains("COMPLETED") || value.contains("completion label detected") || value.contains("notification matched") -> RobotView.Mood.DONE
-            value.contains("BLOCKED",true) || value.contains("failed",true) || value.contains("timed out",true) || value.contains("unavailable",true) -> RobotView.Mood.BLOCKED
-            value.startsWith("Monitoring") || value.startsWith("Watching") || value.startsWith("Waiting") || value.startsWith("Planning") || value.startsWith("Replanning") || value.startsWith("Submitted") -> RobotView.Mood.WORKING
+            value.startsWith("Opened ") || value.contains("COMPLETED") || value.contains("completion label detected") || value.contains("notification matched") -> RobotView.Mood.DONE
+            value.contains("BLOCKED",true) || value.contains("failed",true) || value.contains("timed out",true) || value.contains("unavailable",true) || value.contains("not verified",true) || value.contains("not found",true) -> RobotView.Mood.BLOCKED
+            value.startsWith("Opening") || value.startsWith("Monitoring") || value.startsWith("Watching") || value.startsWith("Waiting") || value.startsWith("Planning") || value.startsWith("Replanning") || value.startsWith("Submitted") -> RobotView.Mood.WORKING
             else -> RobotView.Mood.IDLE
         }
         companionOverlay?.setMood(mood)
@@ -139,7 +139,7 @@ class IrisService : AccessibilityService() {
         disableSelf()
     }
     fun disconnectPlanner() { commandFence.advance(); expectedScroll = null; matchedScroll = false; plannerSession?.close(); plannerSession = null; companionOverlay?.show() }
-    fun cancelAll() { commandFence.advance(); expectedScroll = null; matchedScroll = false; stopMonitoring(); plannerSession?.cancel(); stop("Stopped by user"); companionOverlay?.setMood(RobotView.Mood.IDLE); companionOverlay?.show() }
+    fun cancelAll() { localResult = null; commandFence.advance(); expectedScroll = null; matchedScroll = false; stopMonitoring(); plannerSession?.cancel(); stop("Stopped by user"); companionOverlay?.setMood(RobotView.Mood.IDLE); companionOverlay?.show() }
     fun configurePlanner(endpoint: String, model: String, key: String) {
         disconnectPlanner()
         plannerSession = PlannerSession(TaskEngine(ScreenController(this), AppLauncher(this)), RemotePlanner(endpoint,model,key),
@@ -210,7 +210,7 @@ class IrisService : AccessibilityService() {
                     if (!commandFence.isCurrent(token) || instance !== this || !deviceAvailable()) return
                     if (ScreenController(this).observe()?.packageName == pkg) status("Opened " + request.name)
                     else if (attempt < 5) handler.postDelayed({ verify(attempt+1) },700L)
-                    else { status("App opened request sent; foreground not verified"); bell.ring() }
+                    else { status("Launch requested; foreground not verified"); bell.ring() }
                 }
                 handler.postDelayed({ verify(1) },700L)
             }
@@ -304,6 +304,10 @@ class IrisService : AccessibilityService() {
             else -> { status("Connect an AI provider in Iris settings for complex requests"); bell.ring() }
         }
     }
+    private fun submitAfterCollapse(command: String) {
+        val token = commandFence.advance()
+        handler.postDelayed({ if (instance === this && commandFence.isCurrent(token) && deviceAvailable()) submitCommand(command) },250L)
+    }
     fun submitVoice(command: String) {
         val token = commandFence.advance()
         handler.postDelayed({ if (instance === this && commandFence.isCurrent(token) && deviceAvailable()) submitCommand(command) },800)
@@ -317,7 +321,7 @@ class IrisService : AccessibilityService() {
             receiverRegistered = true
         }
         companionOverlay?.hide()
-        companionOverlay = CompanionOverlay(this, ::submitCommand, ::cancelAll) { prefs.getString("last_status","Ready").orEmpty() + "\n" + (localResult ?: plannerSession?.progress() ?: "Ready for a request") }
+        companionOverlay = CompanionOverlay(this, ::submitAfterCollapse, ::cancelAll) { prefs.getString("last_status","Ready").orEmpty() + "\n" + (localResult ?: plannerSession?.progress() ?: "Ready for a request") }
         runCatching { companionOverlay?.show() }
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
