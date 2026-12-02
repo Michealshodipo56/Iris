@@ -9,6 +9,16 @@ object AppNameResolver {
         Normalizer.normalize(value,Normalizer.Form.NFKC)
             .lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
 
+    fun displayNames(apps: List<AppLauncher.App>): List<String> {
+        val distinct = apps.distinctBy { it.name to it.packageName }
+        val groups = distinct.groupBy { normalized(it.name) }
+        return distinct.map { app ->
+            if ((groups[normalized(app.name)]?.map { it.packageName }?.distinct()?.size ?: 0) > 1)
+                "${app.name} (${app.packageName})"
+            else app.name
+        }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
+    }
+
     fun resolve(request: String, apps: List<AppLauncher.App>): String? {
         val name = request.trim()
         if(name.isBlank()) return null
