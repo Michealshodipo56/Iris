@@ -17,14 +17,19 @@ class MainActivity : Activity() {
     private lateinit var activation: Button
     private val bell by lazy { BellAlert(this) }
     override fun onDestroy() { bell.stop(); super.onDestroy() }
-    override fun onResume() { super.onResume(); refresh() }
+    private val refreshHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val refreshTask = object : Runnable {
+        override fun run() { refresh(); refreshHandler.postDelayed(this,1000L) }
+    }
+    override fun onResume() { super.onResume(); refreshHandler.removeCallbacks(refreshTask); refreshHandler.post(refreshTask) }
+    override fun onPause() { refreshHandler.removeCallbacks(refreshTask); super.onPause() }
     private fun refresh() {
         if (!::stateLabel.isInitialized) return
         val service = IrisService.instance
         stateLabel.text = if (service != null) "Active · Available over your apps" else "Inactive · Enable Iris to begin"
         stateLabel.setTextColor(if(service != null) ui.mint else ui.muted)
         activation.text = if(service != null) "Turn Iris off" else "Activate Iris"
-        providerLabel.text = if(service?.hasPlanner() == true) "Connected for this session" else "Not connected · Set up your AI"
+        providerLabel.text = if(service?.hasPlanner() == true) "Configured for this session" else "Not configured · Connect an AI model"
         val listeners = Settings.Secure.getString(contentResolver,"enabled_notification_listeners").orEmpty()
         notificationLabel.text = if(listeners.split(':').any { android.content.ComponentName.unflattenFromString(it)?.packageName == packageName })
             "Notification access enabled" else "Optional · Not enabled"
