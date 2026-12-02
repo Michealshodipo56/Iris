@@ -34,6 +34,16 @@ class DeviceSmokeTest {
             onView(withText("Choose document")).check(matches(isDisplayed()))
         }
     }
+    @Test fun companionPreferencesCanBeOpenedAndCancelled() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            onView(withText("Appearance & position")).perform(scrollTo(),click())
+            onView(withText("Animate the companion")).check(matches(isDisplayed()))
+            onView(withText("Cancel")).perform(click())
+            onView(withText("Attention bell")).perform(scrollTo(),click())
+            onView(withText("Play the attention bell")).check(matches(isDisplayed()))
+            onView(withText("Cancel")).perform(click())
+        }
+    }
     @Test fun providerConfigurationCanBeCancelled() {
         ActivityScenario.launch(MainActivity::class.java).use {
             onView(withText("Configure AI provider")).perform(scrollTo(),click())

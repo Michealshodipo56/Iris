@@ -14,6 +14,7 @@ import kotlin.math.abs
 class CompanionOverlay(private val context: Context, private val submit: (String) -> Unit, private val stopTask: () -> Unit, private val progress: () -> String = { "No AI task" }) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val ui = IrisUi(context)
+    private val preferences = CompanionPreferences(context)
     private val density = context.resources.displayMetrics.density
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var moodLabel: TextView? = null
@@ -91,12 +92,14 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         view?.let { runCatching { wm.removeView(it) } }; view = null
     }
     fun showIfHidden() { if(view == null) show() }
+    fun refreshAppearance() { if(view is RobotView) show() }
     fun show() {
         hide()
-        val b = RobotView(context).apply { mood = this@CompanionOverlay.mood; setOnClickListener { expand() } }
+        val b = RobotView(context,animate=preferences.animate,sizeDp=preferences.sizeDp).apply { mood = this@CompanionOverlay.mood; setOnClickListener { expand() } }
         val dm = context.resources.displayMetrics
-        x = x.coerceIn(0,(dm.widthPixels-dp(72)).coerceAtLeast(0))
-        y = y.coerceIn(0,(dm.heightPixels-dp(72)).coerceAtLeast(0))
+        val size = dp(preferences.sizeDp)
+        val position = CompanionPlacement.restore(preferences.position(),dm.widthPixels,dm.heightPixels,size)
+        x = position.x; y = position.y
         val lp = params(false)
         var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
         b.setOnTouchListener { v, e ->
@@ -111,7 +114,17 @@ class CompanionOverlay(private val context: Context, private val submit: (String
                         lp.x=x; lp.y=y; wm.updateViewLayout(v,lp)
                     }; true
                 }
-                MotionEvent.ACTION_UP -> { if (!moved) v.performClick(); true }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) v.performClick()
+                    else {
+                        val screen = context.resources.displayMetrics
+                        preferences.savePosition(CompanionPlacement.save(x,y,screen.widthPixels,screen.heightPixels,size))
+                    }; true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    val screen = context.resources.displayMetrics
+                    preferences.savePosition(CompanionPlacement.save(x,y,screen.widthPixels,screen.heightPixels,size)); true
+                }
                 else -> true
             }
         }

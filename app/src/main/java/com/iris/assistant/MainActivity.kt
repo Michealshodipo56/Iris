@@ -15,6 +15,9 @@ class MainActivity : Activity() {
     private lateinit var providerLabel: TextView
     private lateinit var notificationLabel: TextView
     private lateinit var activation: Button
+    private lateinit var appearanceLabel: TextView
+    private lateinit var bellLabel: TextView
+    private val companionPreferences by lazy { CompanionPreferences(this) }
     private val bell by lazy { BellAlert(this) }
     override fun onDestroy() { bell.stop(); super.onDestroy() }
     private val refreshHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -30,6 +33,8 @@ class MainActivity : Activity() {
         stateLabel.setTextColor(if(service != null) ui.mint else ui.muted)
         activation.text = if(service != null) "Turn Iris off" else "Activate Iris"
         providerLabel.text = if(service?.hasPlanner() == true) "Configured for this session" else "Not configured · Connect an AI model"
+        appearanceLabel.text = "${companionPreferences.sizeDp} dp · " + if(companionPreferences.animate) "Animated" else "Reduced motion"
+        bellLabel.text = if(companionPreferences.bellEnabled) "Enabled · Manage completion sound" else "Muted · Visual updates only"
         val listeners = Settings.Secure.getString(contentResolver,"enabled_notification_listeners").orEmpty()
         notificationLabel.text = if(listeners.split(':').any { android.content.ComponentName.unflattenFromString(it)?.packageName == packageName })
             "Notification access enabled" else "Optional · Not enabled"
@@ -88,20 +93,61 @@ class MainActivity : Activity() {
         ui.add(root,hero,24)
         section(root,"AI & CONNECTION")
         providerLabel=setting(root,"Configure AI provider","") { configureProvider() }
+        section(root,"COMPANION")
+        appearanceLabel=setting(root,"Appearance & position","") { configureAppearance() }
         section(root,"PERMISSIONS & ALERTS")
         setting(root,"Accessibility","Manage the companion's screen access") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         notificationLabel=setting(root,"Notification access","") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        setting(root,"Attention bell","Preview or silence the completion sound") {
-            AlertDialog.Builder(this).setTitle("Attention bell")
-                .setMessage("Iris rings when a monitored task finishes or needs your attention. It respects your notification volume and silent mode.")
-                .setNeutralButton("Preview") { _,_ -> bell.ring() }.setNegativeButton("Silence") { _,_ -> bell.stop() }.setPositiveButton("Close",null).show()
-        }
+        bellLabel=setting(root,"Attention bell","") { configureBell() }
         section(root,"TOOLS & SUPPORT")
         setting(root,"Inspect a document","Open, preview and edit a local text copy") { startActivity(Intent(this,FileActivity::class.java)) }
         setting(root,"Privacy & diagnostics","Manage connection and local control reports") { privacy() }
         ui.add(root,ui.text("Iris works through Android's available controls. Some apps restrict automation. Important actions need your approval.",12f,ui.muted),24)
         setContentView(ScrollView(this).apply { isFillViewport=true; addView(root); setBackgroundColor(ui.background) })
         refresh()
+    }
+    private fun configureAppearance() {
+        val content=ui.column(18)
+        val sizeLabel=ui.text("Companion size: ${companionPreferences.sizeDp} dp",15f,ui.ink,true)
+        val size=SeekBar(this).apply {
+            max=32; progress=companionPreferences.sizeDp-56
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?,value: Int,fromUser: Boolean) { sizeLabel.text="Companion size: ${value+56} dp" }
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) {}
+            })
+        }
+        val motion=CheckBox(this).apply { text="Animate the companion"; isChecked=companionPreferences.animate }
+        ui.add(content,sizeLabel); ui.add(content,size,8); ui.add(content,motion,12)
+        ui.add(content,ui.text("Iris remembers where you drag it. Reset its position if it gets in your way.",13f,ui.muted),12)
+        AlertDialog.Builder(this).setTitle("Appearance & position").setView(content)
+            .setNegativeButton("Cancel",null)
+            .setNeutralButton("Reset position") { _,_ ->
+                companionPreferences.resetPosition()
+                IrisService.instance?.refreshCompanionAppearance()
+                refresh()
+            }
+            .setPositiveButton("Save") { _,_ ->
+                companionPreferences.sizeDp=size.progress+56
+                companionPreferences.animate=motion.isChecked
+                IrisService.instance?.refreshCompanionAppearance()
+                refresh()
+            }.show()
+    }
+    private fun configureBell() {
+        val content=ui.column(18)
+        val enabled=CheckBox(this).apply { text="Play the attention bell"; isChecked=companionPreferences.bellEnabled }
+        ui.add(content,enabled)
+        ui.add(content,ui.text("The bell follows your device's notification volume and silent mode.",13f,ui.muted),12)
+        ui.add(content,ui.button("Preview sound") { bell.ring(forcePreview=true) },12)
+        AlertDialog.Builder(this).setTitle("Attention bell").setView(content)
+            .setNegativeButton("Cancel") { _,_ -> bell.stop() }
+            .setPositiveButton("Save") { _,_ ->
+                companionPreferences.bellEnabled=enabled.isChecked
+                bell.stop()
+                if(!enabled.isChecked) IrisService.instance?.silenceAttentionBell()
+                refresh()
+            }.show()
     }
     private fun configureProvider() {
         val fields=ui.column(18)
