@@ -132,6 +132,12 @@ class IrisService : AccessibilityService() {
         status("Monitoring " + channels.description() + " for " + request.minutes + " minutes")
         if (channels.screen) monitor.start(snapshot.packageName,request.label,request.minutes)
     }
+    fun refreshCompanionAppearance() { companionOverlay?.refreshAppearance() }
+    fun silenceAttentionBell() { bell.stop() }
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        companionOverlay?.refreshAppearance()
+    }
     fun hasPlanner(): Boolean = plannerSession != null
     fun deactivate() {
         cancelAll()
