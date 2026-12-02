@@ -15,10 +15,11 @@ class BellAlert(private val context: Context) {
     private var sound: AudioTrack? = null
     private val samples by lazy {
         val rate = 22050
+        val notes = listOf(0.0 to 880.0, 0.35 to 1174.66, 1.15 to 880.0, 1.5 to 1174.66)
         ShortArray(rate * 3) { i ->
             val t = i.toDouble() / rate
             var signal = 0.0
-            for ((start, freq) in listOf(0.0 to 880.0, 0.35 to 1174.66, 1.15 to 880.0, 1.5 to 1174.66)) {
+            for ((start, freq) in notes) {
                 val d = t - start
                 if (d >= 0 && d < 1.2) {
                     val envelope = min(1.0,d / 0.012) * exp(-5.0*d)
@@ -28,8 +29,9 @@ class BellAlert(private val context: Context) {
             (signal.coerceIn(-1.0,1.0)*Short.MAX_VALUE).toInt().toShort()
         }
     }
-    fun ring() {
+    fun ring(forcePreview: Boolean = false) {
         stop()
+        if(!forcePreview && !CompanionPreferences(context).bellEnabled) return
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
         runCatching {
