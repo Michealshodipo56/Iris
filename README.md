@@ -4,14 +4,14 @@ Android floating AI companion for user-directed device tasks. Iris combines text
 
 ## Current status
 
-Prototype for Android 8+ (visual tasks and editor submission require Android 11+). Android compilation, lint, unit tests and Android 13 emulator smoke tests passed in [CI run 46936361303](https://github.com/Michealshodipo56/Iris-/actions/runs/46936361303). Real-app automation, including ChatGPT and Termux, remains unverified. The task engine requires approval for consequential actions and stops on uncertain execution.
+Prototype for Android 8+ (visual tasks and editor submission require Android 11+). Android compilation, lint, unit tests and Android 13 emulator smoke tests passed in [CI run 46968807013](https://github.com/Michealshodipo56/Iris-/actions/runs/46968807013). Real-app automation, including ChatGPT and Termux, remains unverified. The task engine requires approval for consequential actions and stops on uncertain execution.
 
 ## Using Iris
 
-1. Download the [validated APK archive](https://github.com/Michealshodipo56/Iris-/actions/runs/46936361303/artifacts/15636048891), extract and install. This is a development build; uninstalling an incompatible older build removes app data. For regular upgrades use the iris-stable-update artifact after completing [permanent signing setup](SIGNING.md).
+1. Download the [validated APK archive](https://github.com/Michealshodipo56/Iris-/actions/runs/46968807013/artifacts/15652238680), extract and install. This is a development build; uninstalling an incompatible older build removes app data. For regular upgrades use the iris-stable-update artifact after completing [permanent signing setup](SIGNING.md).
 2. Open Iris settings and tap Activate Iris. Enable the Iris accessibility service in Android settings. Return to your apps; the draggable companion is the primary interface. Turn Iris off from the launcher settings whenever you want. Appearance & position lets you adjust the companion size, disable animation or reset its saved position. Attention bell lets you mute future alerts without affecting visual status.
 3. Tap the floating robot, then speak or type a request. Try `please open Calculator`, `show installed apps`, `go back`, or `close this app`. These simple requests do not require an AI provider. Closing an app returns to Home; it does not force-stop its process.
-4. Configure a compatible HTTPS chat-completions provider in Iris settings for AI planning. Read the screen-sharing consent; API credentials are session-only.
+4. Configure a compatible HTTPS chat-completions provider in Iris settings for AI planning. Use Test connection to send a synthetic capability probe without sharing screen contents or personal task instructions (may consume provider allowance). Read the screen-sharing consent before connecting; API credentials are session-only.
 5. Try a non-sensitive read-only task. Review every action and result. For a local capability report in another app, enter `inspect screen`, then open Iris settings and View control report.
 6. Use `watch "Download complete" for 15 minutes` for exact-label foreground monitoring. Optional notification access supports notification watches. Use `notify me when "Download complete" for 15 minutes` to monitor both sources when available; the first match ends both watches.
 7. For a one-time screenshot, enter `visual task` followed by your goal; approve screen sharing explicitly.
