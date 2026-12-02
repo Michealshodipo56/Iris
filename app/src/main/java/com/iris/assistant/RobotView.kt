@@ -8,7 +8,7 @@ import android.view.View
 import android.os.SystemClock
 import kotlin.math.sin
 
-class RobotView(context: Context): View(context) {
+class RobotView(context: Context, private val animate: Boolean = true): View(context) {
     enum class Mood { IDLE, WORKING, WAITING, DONE, BLOCKED }
     var mood = Mood.IDLE
         set(value) { field = value; contentDescription = "Iris: " + value.name.lowercase() + ". Open commands"; invalidate() }
@@ -23,11 +23,11 @@ class RobotView(context: Context): View(context) {
         super.onDraw(canvas)
         canvas.save()
         canvas.scale(width / 72f,height / 72f)
-        val phase = SystemClock.uptimeMillis() % 3000L
+        val phase = if(animate) SystemClock.uptimeMillis() % 3000L else 900L
         canvas.translate(0f, sin(phase / 3000.0 * Math.PI * 2).toFloat()*2f)
         paint.color = Color.rgb(30,43,65)
-        canvas.drawRoundRect(7f,17f,65f,60f,17f,17f,paint)
-        paint.color = Color.rgb(225,237,250)
+        canvas.drawRoundRect(7f,17f,65f,60f,21f,21f,paint)
+        paint.color = Color.rgb(179,190,255)
         canvas.drawRoundRect(11f,19f,61f,55f,15f,15f,paint)
         paint.color = Color.rgb(22,35,55)
         canvas.drawRoundRect(17f,25f,55f,49f,10f,10f,paint)
@@ -46,6 +46,6 @@ class RobotView(context: Context): View(context) {
         canvas.drawLine(36f,18f,36f,10f,paint)
         canvas.drawCircle(36f,8f,4f,paint)
         canvas.restore()
-        if (isShown && isAttachedToWindow) postInvalidateDelayed(if (mood == Mood.IDLE) 100L else 50L)
+        if (animate && isShown && isAttachedToWindow) postInvalidateDelayed(if (mood == Mood.IDLE) 100L else 50L)
     }
 }
