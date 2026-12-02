@@ -8,7 +8,7 @@ import android.view.View
 import android.os.SystemClock
 import kotlin.math.sin
 
-class RobotView(context: Context, private val animate: Boolean = true): View(context) {
+class RobotView(context: Context, private val animate: Boolean = true, private val sizeDp: Int = 72): View(context) {
     enum class Mood { IDLE, WORKING, WAITING, DONE, BLOCKED }
     var mood = Mood.IDLE
         set(value) { field = value; contentDescription = "Iris: " + value.name.lowercase() + ". Open commands"; invalidate() }
@@ -16,7 +16,7 @@ class RobotView(context: Context, private val animate: Boolean = true): View(con
     private val density = resources.displayMetrics.density
     init { isClickable = true; contentDescription = "Open Iris commands" }
     override fun onMeasure(w: Int, h: Int) {
-        val size = (72 * density).toInt()
+        val size = (sizeDp * density).toInt()
         setMeasuredDimension(resolveSize(size,w),resolveSize(size,h))
     }
     override fun onDraw(canvas: Canvas) {
