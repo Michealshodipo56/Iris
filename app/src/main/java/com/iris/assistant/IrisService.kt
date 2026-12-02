@@ -226,8 +226,8 @@ class IrisService : AccessibilityService() {
             }
             LocalRequest.Stop -> cancelAll()
             LocalRequest.Apps -> {
-                val apps = launcher.installed().map { it.name }.distinct()
-                localResult = if(apps.isEmpty()) "No launchable apps found." else apps.joinToString("\n")
+                val apps = AppNameResolver.displayNames(launcher.installed())
+                localResult = if(apps.isEmpty()) "No launchable apps found." else "Say open followed by the app name or package name.\n\n" + apps.joinToString("\n")
                 status("Installed apps: " + apps.size)
                 companionOverlay?.openPanel()
             }
