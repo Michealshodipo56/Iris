@@ -90,6 +90,7 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         moodLabel = null; progressLabel = null
         view?.let { runCatching { wm.removeView(it) } }; view = null
     }
+    fun showIfHidden() { if(view == null) show() }
     fun show() {
         hide()
         val b = RobotView(context).apply { mood = this@CompanionOverlay.mood; setOnClickListener { expand() } }
