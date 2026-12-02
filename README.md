@@ -6,18 +6,18 @@ Android floating AI companion for user-directed device tasks. Iris combines text
 
 Prototype for Android 8+ (visual tasks and editor submission require Android 11+). Android compilation, lint, unit tests and Android 13 emulator smoke tests passed in [CI run 46629069208](https://github.com/Michealshodipo56/Iris-/actions/runs/46629069208). Real-app automation, including ChatGPT and Termux, remains unverified. The task engine requires approval for consequential actions and stops on uncertain execution.
 
-## Install and try
+## Using Iris
 
 1. Download the [validated APK archive](https://github.com/Michealshodipo56/Iris-/actions/runs/46629069208/artifacts/15479095981), extract and install. This is a development build; uninstalling an incompatible older build removes app data. For regular upgrades use the iris-stable-update artifact after completing [permanent signing setup](SIGNING.md).
-2. Enable Iris in Android Accessibility settings. Respect device restrictions and keep the device unlocked during interactive tasks.
-3. Tap the floating robot. Try `open Calculator` (use the exact installed application name).
+2. Open Iris settings and tap Activate Iris. Enable the Iris accessibility service in Android settings. Return to your apps; the draggable companion is the primary interface. Turn Iris off from the launcher settings whenever you want.
+3. Tap the floating robot, then speak or type a request. Try `please open Calculator`, `show installed apps`, `go back`, or `close this app`. These simple requests do not require an AI provider. Closing an app returns to Home; it does not force-stop its process.
 4. Configure a compatible HTTPS chat-completions provider in Iris settings for AI planning. Read the screen-sharing consent; API credentials are session-only.
 5. Try a non-sensitive read-only task. Review every action and result. For a local capability report in another app, enter `inspect screen`, then open Iris settings and View control report.
 6. Use `watch "Download complete" for 15 minutes` for exact-label foreground monitoring. Optional notification access supports notification watches. Use `notify me when "Download complete" for 15 minutes` to monitor both sources when available; the first match ends both watches.
 7. For a one-time screenshot, enter `visual task` followed by your goal; approve screen sharing explicitly.
 8. Use Stop current task to cancel. See [device acceptance tests](DEVICE_TESTING.md) before relying on cross-app automation.
 
-The ChatGPT continuation supervisor is separate from general AI tasks and requires verified conversation identity. It does not circumvent service limits.
+The launcher screen is for assistant activation and settings, not a ChatGPT controller. Compound requests use the configured AI provider and Android's available controls. Real-device acceptance is still required.
 
 ## Build
 

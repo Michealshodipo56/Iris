@@ -94,7 +94,24 @@ jobs:
           api-level: 33
           arch: x86_64
           disable-animations: true
-          script: gradle --no-daemon connectedDebugAndroidTest
+          script: |
+            gradle --no-daemon connectedDebugAndroidTest
+            mkdir -p app/build/ui-previews
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell input keyevent 224
+            adb shell wm dismiss-keyguard
+            adb shell am start -W -n com.iris.assistant/.MainActivity > /tmp/iris-launch.txt && cat /tmp/iris-launch.txt && grep -q 'Status: ok' /tmp/iris-launch.txt
+            sleep 2
+            adb shell uiautomator dump /sdcard/iris-preview.xml && adb pull /sdcard/iris-preview.xml /tmp/iris-preview.xml && grep -q 'text="Meet Iris"' /tmp/iris-preview.xml && grep -q 'package="com.iris.assistant"' /tmp/iris-preview.xml
+            adb exec-out screencap -p > app/build/ui-previews/settings.png
+            adb shell input swipe 160 500 160 180 450
+            sleep 1
+            adb exec-out screencap -p > app/build/ui-previews/settings-more.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iris-ui-previews
+          path: app/build/ui-previews/*.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:

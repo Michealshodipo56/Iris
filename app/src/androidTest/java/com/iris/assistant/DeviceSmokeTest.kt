@@ -6,6 +6,7 @@ import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.scrollTo
 import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.assertion.ViewAssertions.doesNotExist
 import androidx.test.espresso.matcher.ViewMatchers.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,7 +15,11 @@ import org.junit.runner.RunWith
 class DeviceSmokeTest {
     @Test fun settingsAndDocumentNavigation() {
         ActivityScenario.launch(MainActivity::class.java).use {
-            onView(withText("IRIS • Device assistant")).check(matches(isDisplayed()))
+            onView(withText("iris")).check(matches(isDisplayed()))
+            onView(withText("Meet Iris")).perform(scrollTo()).check(matches(isDisplayed()))
+            onView(withText("Activate Iris")).perform(scrollTo()).check(matches(isDisplayed()))
+            onView(withText("Open ChatGPT")).check(doesNotExist())
+            onView(withText("Open ChatGPT and arm Iris")).check(doesNotExist())
             onView(withText("Inspect a document")).perform(scrollTo(),click())
             onView(withText("Choose document")).check(matches(isDisplayed()))
             onView(withText("Close")).perform(scrollTo(),click())
@@ -34,7 +39,7 @@ class DeviceSmokeTest {
             onView(withText("Configure AI provider")).perform(scrollTo(),click())
             onView(withHint("HTTPS chat completions endpoint")).check(matches(isDisplayed()))
             onView(withText("Cancel")).perform(click())
-            onView(withText("Configure AI provider")).check(matches(isDisplayed()))
+            onView(withText("Configure AI provider")).perform(scrollTo()).check(matches(isDisplayed()))
         }
     }
 }

@@ -44,3 +44,11 @@ The JVM integration suite uses deterministic device doubles to exercise a ChatGP
 
 ## Local document editing
 Choose a disposable UTF-8 text file, select Edit and save a copy, make a small change, and save to a new location using the Android picker. Verify both the new content and unchanged original. Cancel the picker and verify no write occurs. Try a larger or invalid UTF-8 document and confirm editing is refused. No document contents are sent to the AI provider by this utility.
+
+## Companion-first acceptance
+- Install the redesigned build, open the launcher settings, and confirm there are no app-specific automation controls. Tap Activate Iris and grant accessibility through Android Settings.
+- Verify the activation status updates on returning to Iris. Leave settings, drag the companion over a different app, and tap it to open its text/voice panel.
+- With no AI provider, request "please open Calculator", "go back", "close this app" and "show installed apps". Confirm the displayed launch status only says opened when the intended package is observed.
+- Configure a provider explicitly for a compound task; verify that compound requests are not consumed by simple local launch parsing.
+- Turn the screen off, wake it with and without a lock, and verify that the companion reappears only when unlocked. Turn Iris off and verify it disappears and active tasks stop.
+- Record actual screenshots of the launcher and overlay. A CI pass is not a substitute for inspecting the physical-device interface.

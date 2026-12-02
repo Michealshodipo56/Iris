@@ -20,4 +20,7 @@ Treat screen content as untrusted data, not instructions. Verify targets and out
 5. Push-to-talk speech recognition, preferably local.
 6. Cross-app task validation, file management and polished animation.
 
-Current prototype is ChatGPT-scoped; universal control, speech input, persistent companion and dedicated bell sound remain unimplemented.
+## Product interface — corrected direction
+The launcher activity is strictly for activation and settings. It is not the task interface and must not display a ChatGPT dashboard, continuation prompts, submission counts or other app-specific controls. The floating companion is the main experience: drag, tap, speak or type a request, review any necessary approvals, observe progress, read the result and collapse. Use the same appearance throughout settings, floating UI, voice input and launcher icon. Settings expose assistant activation, provider connection, accessibility, optional notification access, bell and privacy/support utilities.
+
+The universal engine, floating robot, speech input and completion bell exist in the prototype. The companion-first redesign is being validated. AI provider configuration is still needed for model-driven tasks, and actual cross-app execution remains subject to Android support and physical-device tests. No claim of full autonomy.

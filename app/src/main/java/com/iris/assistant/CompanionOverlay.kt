@@ -13,6 +13,7 @@ import kotlin.math.abs
 
 class CompanionOverlay(private val context: Context, private val submit: (String) -> Unit, private val stopTask: () -> Unit, private val progress: () -> String = { "No AI task" }) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val ui = IrisUi(context)
     private val density = context.resources.displayMetrics.density
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var moodLabel: TextView? = null
@@ -34,17 +35,17 @@ class CompanionOverlay(private val context: Context, private val submit: (String
     private fun panel() = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(18),dp(16),dp(18),dp(12))
-        background = rounded(0xfff7f9fc.toInt(),22,0xffd6e0ea.toInt())
+        background = rounded(ui.surface,26,ui.border)
     }
     private fun caption(value: String, size: Float = 14f) = TextView(context).apply {
-        text = value; textSize = size; setTextColor(0xff26384e.toInt())
+        text = value; textSize = size; setTextColor(ui.ink)
         setPadding(0,dp(5),0,dp(7))
     }
     private fun actionButton(value: String, primary: Boolean, run: () -> Unit) =
         Button(context).apply {
             text = value; isAllCaps = false; textSize = 14f
-            setTextColor(if(primary) 0xffffffff.toInt() else 0xff26384e.toInt())
-            background = rounded(if(primary) 0xff26384e.toInt() else 0xffe4eaf2.toInt(),12)
+            setTextColor(if(primary) ui.background else ui.ink)
+            background = ui.ripple(if(primary) ui.accent else ui.raised,16)
             minHeight=dp(44)
             layoutParams = LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(7) }
             setOnClickListener { run() }
@@ -63,7 +64,7 @@ class CompanionOverlay(private val context: Context, private val submit: (String
             addView(panel,android.widget.FrameLayout.LayoutParams(-1,-2))
         }
         val lp=params(focus).apply {
-            gravity=Gravity.CENTER; x=0; y=0
+            gravity=if(focus) Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL else Gravity.CENTER; x=0; y=if(focus) dp(20) else 0
             width=minOf(dp(360),(dm.widthPixels-dp(24)).coerceAtLeast(1))
             height=-2
             softInputMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
@@ -78,8 +79,8 @@ class CompanionOverlay(private val context: Context, private val submit: (String
     }
     private fun moodText() = mood.name.lowercase().replaceFirstChar { it.uppercase() }
     private var view: android.view.View? = null
-    private var x = 12
-    private var y = 180
+    private var x = (context.resources.displayMetrics.widthPixels-dp(84)).coerceAtLeast(0)
+    private var y = dp(180)
     private fun params(focus: Boolean) = WindowManager.LayoutParams(-2, -2,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         if (focus) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
@@ -89,6 +90,7 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         moodLabel = null; progressLabel = null
         view?.let { runCatching { wm.removeView(it) } }; view = null
     }
+    fun showIfHidden() { if(view == null) show() }
     fun show() {
         hide()
         val b = RobotView(context).apply { mood = this@CompanionOverlay.mood; setOnClickListener { expand() } }
@@ -124,37 +126,49 @@ class CompanionOverlay(private val context: Context, private val submit: (String
     private fun decision(message: String, yes: String, no: String, accept: () -> Unit, reject: () -> Unit) {
         hide()
         val panel=panel()
-        panel.addView(caption("Iris • Your attention",18f))
+        panel.addView(ui.text("Your attention",20f,ui.ink,true))
+        panel.addView(ui.text("Review the next step before Iris proceeds.",13f,ui.muted))
         panel.addView(caption(message))
         panel.addView(actionButton(yes,true) { show(); accept() })
         panel.addView(actionButton(no,false) { show(); reject() })
         present(panel,false)
     }
+    fun openPanel() { expand() }
     private fun expand() {
         hide()
         val panel=panel()
-        panel.addView(caption("Iris",23f))
-        moodLabel = caption(moodText(),13f).also { panel.addView(it) }
-        progressLabel = caption(progress(),12f).apply { setTextIsSelectable(true) }.also { panel.addView(it) }
-        val input=EditText(context).apply {
-            hint="What should I do?"
-            textSize=16f
+        val header=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
+        val robot=RobotView(context,animate=false).apply { isClickable=false; mood=this@CompanionOverlay.mood }
+        header.addView(robot,LinearLayout.LayoutParams(dp(54),dp(54)))
+        val words=ui.column()
+        ui.add(words,ui.text("Iris",21f,ui.ink,true))
+        moodLabel=ui.text(moodText(),12f,ui.mint).also { ui.add(words,it) }
+        header.addView(words,LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(ui.button("Close") { show() },LinearLayout.LayoutParams(dp(74),dp(48)))
+        panel.addView(header)
+        ui.add(panel,ui.text("What can I do for you?",19f,ui.ink,true),12)
+        ui.add(panel,ui.text("Speak or type a request. For example, open an app or go back.",13f,ui.muted),4)
+        val input=ui.field("Type a request…").apply {
+            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines=2; maxLines=4
-            filters = arrayOf(android.text.InputFilter.LengthFilter(10000))
-            setPadding(dp(12),dp(10),dp(12),dp(10))
-            background=rounded(0xffffffff.toInt(),12,0xffd6e0ea.toInt())
+            filters=arrayOf(android.text.InputFilter.LengthFilter(10000))
         }
-        panel.addView(input)
-        panel.addView(actionButton("Run task",true) {
+        ui.add(panel,input,14)
+        val actions=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
+        actions.addView(ui.button("Speak") {
+            show()
+            runCatching { context.startActivity(android.content.Intent(context,VoiceActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        },LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(8) })
+        actions.addView(ui.button("Send",true) {
             val command=input.text.toString().trim()
             if(command.isNotEmpty()) { show(); submit(command) }
-        })
-        panel.addView(actionButton("Speak a command",false) {
-            show()
-            runCatching { context.startActivity(android.content.Intent(context, VoiceActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        })
-        panel.addView(actionButton("Stop current task",false) { stopTask(); show() })
-        panel.addView(actionButton("Collapse",false) { show() })
+        },LinearLayout.LayoutParams(0,-2,1f))
+        ui.add(panel,actions,8)
+        val resultCard=ui.column(12).apply { background=ui.shape(ui.background,16) }
+        ui.add(resultCard,ui.text("ACTIVITY",11f,ui.muted,true))
+        progressLabel=ui.text(progress(),13f,ui.ink).apply { setTextIsSelectable(true) }.also { ui.add(resultCard,it,6) }
+        ui.add(panel,resultCard,14)
+        ui.add(panel,ui.button("Stop current task") { stopTask(); show() },10)
         present(panel,true)
         handler.post(refresh)
     }

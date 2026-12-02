@@ -1,94 +1,151 @@
 package com.iris.assistant
 
 import android.app.Activity
-import android.os.Bundle
+import android.app.AlertDialog
 import android.content.Intent
+import android.os.Bundle
 import android.provider.Settings
+import android.view.Gravity
+import android.view.View
 import android.widget.*
-import android.view.ViewGroup
 
 class MainActivity : Activity() {
+    private lateinit var ui: IrisUi
+    private lateinit var stateLabel: TextView
+    private lateinit var providerLabel: TextView
+    private lateinit var notificationLabel: TextView
+    private lateinit var activation: Button
     private val bell by lazy { BellAlert(this) }
     override fun onDestroy() { bell.stop(); super.onDestroy() }
+    private val refreshHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val refreshTask = object : Runnable {
+        override fun run() { refresh(); refreshHandler.postDelayed(this,1000L) }
+    }
+    override fun onResume() { super.onResume(); refreshHandler.removeCallbacks(refreshTask); refreshHandler.post(refreshTask) }
+    override fun onPause() { refreshHandler.removeCallbacks(refreshTask); super.onPause() }
+    private fun refresh() {
+        if (!::stateLabel.isInitialized) return
+        val service = IrisService.instance
+        stateLabel.text = if (service != null) "Active · Available over your apps" else "Inactive · Enable Iris to begin"
+        stateLabel.setTextColor(if(service != null) ui.mint else ui.muted)
+        activation.text = if(service != null) "Turn Iris off" else "Activate Iris"
+        providerLabel.text = if(service?.hasPlanner() == true) "Configured for this session" else "Not configured · Connect an AI model"
+        val listeners = Settings.Secure.getString(contentResolver,"enabled_notification_listeners").orEmpty()
+        notificationLabel.text = if(listeners.split(':').any { android.content.ComponentName.unflattenFromString(it)?.packageName == packageName })
+            "Notification access enabled" else "Optional · Not enabled"
+    }
+    private fun section(root: LinearLayout,title: String) {
+        ui.add(root,ui.text(title,13f,ui.muted,true),26)
+    }
+    private fun setting(parent: LinearLayout,title: String,subtitle: String,action: () -> Unit): TextView {
+        val row = LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL
+            setPadding(ui.dp(14),ui.dp(14),ui.dp(14),ui.dp(14))
+            background=ui.ripple(ui.surface,16,ui.border)
+            isClickable=true; isFocusable=true
+            setOnClickListener { action() }
+        }
+        val words = ui.column()
+        ui.add(words,ui.text(title,16f,ui.ink,true))
+        val description = ui.text(subtitle,13f,ui.muted)
+        ui.add(words,description,4)
+        row.addView(words,LinearLayout.LayoutParams(0,-2,1f))
+        row.addView(ui.text("›",25f,ui.accent).apply { gravity=Gravity.CENTER },LinearLayout.LayoutParams(ui.dp(26),-2))
+        ui.add(parent,row,8)
+        return description
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32,48,32,32) }
-        fun label(s: String) { layout.addView(TextView(this).apply { text = s; textSize = 17f; setPadding(0,12,0,12) }) }
-        fun button(s: String, action: () -> Unit) { layout.addView(Button(this).apply { text = s; setOnClickListener { action() } }) }
-        label("IRIS • Device assistant")
-        button("Configure AI provider") {
-            val fields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24,12,24,12) }
-            val endpoint = EditText(this).apply { hint = "HTTPS chat completions endpoint" }
-            val model = EditText(this).apply { hint = "Model identifier" }
-            val key = EditText(this).apply { hint = "API key (session only)"; inputType = 129 }
-            val consent = CheckBox(this).apply { text = "Allow visible screen labels and task instructions to be sent to this provider during AI tasks" }
-            listOf(endpoint,model,key,consent).forEach { fields.addView(it) }
-            android.app.AlertDialog.Builder(this).setTitle("AI provider").setView(fields)
-                .setNegativeButton("Cancel",null).setPositiveButton("Enable") { _, _ ->
-                    val service = IrisService.instance
-                    val url = runCatching { java.net.URL(endpoint.text.toString().trim()) }.getOrNull()
-                    if (service == null || !consent.isChecked || url == null || url.protocol != "https" || url.userInfo != null || model.text.isBlank()) {
-                        Toast.makeText(this,"Enable accessibility, enter a valid HTTPS endpoint and model, and approve screen sharing.",Toast.LENGTH_LONG).show()
-                    } else {
-                        service.configurePlanner(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString())
-                        key.text.clear()
-                        Toast.makeText(this,"Provider configured for this service session",Toast.LENGTH_SHORT).show()
-                    }
-                }.show()
+        ui = IrisUi(this)
+        window.statusBarColor = ui.background
+        window.navigationBarColor = ui.background
+        window.decorView.systemUiVisibility = 0
+        val root = ui.column().apply {
+            setPadding(ui.dp(22),ui.dp(24),ui.dp(22),ui.dp(32))
+            setBackgroundColor(ui.background)
         }
-        button("Inspect a document") { startActivity(Intent(this,FileActivity::class.java)) }
-        button("Disconnect AI provider") { IrisService.instance?.disconnectPlanner() }
-        label("Last session: " + getSharedPreferences("iris_status", MODE_PRIVATE).getString("last_status", "Not started"))
-        label("Enable accessibility, open your chosen ChatGPT conversation, then start a bounded session. Keep the phone unlocked. Iris stops on uncertain controls or limits.")
-        val prompt = EditText(this).apply { setText("Continue the remaining implementation. Report completion or blockers. End your response with IRIS_DONE if complete, or IRIS_BLOCKED if you cannot proceed."); hint = "Continuation prompt" }
-        layout.addView(prompt, ViewGroup.LayoutParams(-1,-2))
-        val count = EditText(this).apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText("10"); hint = "Maximum submissions" }
-        label("Maximum submissions (1–30)")
-        layout.addView(count)
-        val minutes = EditText(this).apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText("30"); hint = "Session minutes" }
-        label("Session duration (5–120 minutes)")
-        layout.addView(minutes)
-        val adapter = AndroidAppAdapter(this)
-        fun launchChat(): Boolean {
-            val result = adapter.execute(DeviceAction.OpenApp("com.openai.chatgpt"))
-            if (result is ActionResult.Failed) Toast.makeText(this,result.reason,Toast.LENGTH_LONG).show()
-            return result == ActionResult.Completed
+        val heading=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
+        heading.addView(ui.text("iris",34f,ui.ink,true),LinearLayout.LayoutParams(0,-2,1f))
+        heading.addView(ui.text("PERSONAL ASSISTANT",10f,ui.muted,true))
+        ui.add(root,heading)
+        ui.add(root,ui.text("Your phone. Your companion.",15f,ui.muted),4)
+        val hero=ui.card()
+        val robot=RobotView(this,animate=false).apply { isClickable=false; contentDescription="Iris companion" }
+        hero.addView(robot,LinearLayout.LayoutParams(ui.dp(104),ui.dp(104)).apply { gravity=Gravity.CENTER_HORIZONTAL })
+        ui.add(hero,ui.text("Meet Iris",26f,ui.ink,true).apply { gravity=Gravity.CENTER },6)
+        ui.add(hero,ui.text("A little assistant that stays with you, wherever you go on your phone.",15f,ui.muted).apply { gravity=Gravity.CENTER },8)
+        stateLabel=ui.text("",13f,ui.mint,true).apply { gravity=Gravity.CENTER }
+        ui.add(hero,stateLabel,18)
+        activation=ui.button("Activate Iris",true) {
+            val service=IrisService.instance
+            if(service == null) startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            else AlertDialog.Builder(this).setTitle("Turn Iris off?")
+                .setMessage("This hides your companion and stops active tasks. You can activate it again anytime.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Turn off") { _,_ -> service.deactivate(); refresh() }.show()
         }
-        button("Open ChatGPT") { launchChat() }
-        button("Enable optional notification monitoring") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        label("Notification monitoring matches only the selected app and exact completion label; enable only if needed.")
-        button("Enable accessibility") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        button("Open ChatGPT and arm Iris") {
-            val service = IrisService.instance
-            if (service == null || prompt.text.isBlank()) {
-                Toast.makeText(this,"Enable Iris and install ChatGPT; enter a prompt.",Toast.LENGTH_LONG).show()
-            } else if (launchChat()) {
-                service.arm(prompt.text.toString(), count.text.toString().toIntOrNull() ?: 10, minutes.text.toString().toIntOrNull() ?: 30)
+        ui.add(hero,activation,12)
+        ui.add(hero,ui.text("Tap the floating companion to speak or type. Drag it anywhere on your screen.",13f,ui.muted).apply { gravity=Gravity.CENTER },10)
+        ui.add(root,hero,24)
+        section(root,"AI & CONNECTION")
+        providerLabel=setting(root,"Configure AI provider","") { configureProvider() }
+        section(root,"PERMISSIONS & ALERTS")
+        setting(root,"Accessibility","Manage the companion's screen access") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        notificationLabel=setting(root,"Notification access","") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        setting(root,"Attention bell","Preview or silence the completion sound") {
+            AlertDialog.Builder(this).setTitle("Attention bell")
+                .setMessage("Iris rings when a monitored task finishes or needs your attention. It respects your notification volume and silent mode.")
+                .setNeutralButton("Preview") { _,_ -> bell.ring() }.setNegativeButton("Silence") { _,_ -> bell.stop() }.setPositiveButton("Close",null).show()
+        }
+        section(root,"TOOLS & SUPPORT")
+        setting(root,"Inspect a document","Open, preview and edit a local text copy") { startActivity(Intent(this,FileActivity::class.java)) }
+        setting(root,"Privacy & diagnostics","Manage connection and local control reports") { privacy() }
+        ui.add(root,ui.text("Iris works through Android's available controls. Some apps restrict automation. Important actions need your approval.",12f,ui.muted),24)
+        setContentView(ScrollView(this).apply { isFillViewport=true; addView(root); setBackgroundColor(ui.background) })
+        refresh()
+    }
+    private fun configureProvider() {
+        val fields=ui.column(18)
+        val endpoint=ui.field("HTTPS chat completions endpoint").apply { inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
+        val model=ui.field("Model identifier")
+        val key=ui.field("API key (session only)",true)
+        val consent=CheckBox(this).apply {
+            text="Allow Iris to send task instructions and visible screen labels to this provider during AI tasks."
+            setTextColor(ui.ink)
+        }
+        ui.add(fields,ui.text("Connect a compatible AI model to understand your requests and plan actions across apps.",14f,ui.muted))
+        listOf(endpoint,model,key,consent).forEach { ui.add(fields,it,12) }
+        val dialog=AlertDialog.Builder(this).setTitle("AI provider").setView(ScrollView(this).apply { addView(fields) })
+            .setNegativeButton("Cancel",null).setPositiveButton("Connect",null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val service=IrisService.instance
+                val url=runCatching { java.net.URL(endpoint.text.toString().trim()) }.getOrNull()
+                if(service == null || !consent.isChecked || url == null || url.protocol != "https" || url.userInfo != null || model.text.isBlank()) {
+                    Toast.makeText(this,"Activate Iris, enter an HTTPS endpoint and model, and approve screen sharing.",Toast.LENGTH_LONG).show()
+                } else {
+                    service.configurePlanner(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString())
+                    key.text.clear(); dialog.dismiss(); refresh()
+                }
             }
         }
-        button("Inspect ChatGPT controls") {
-            val service = IrisService.instance
-            if (service != null && launchChat()) { service.armDiagnostics() }
-            else Toast.makeText(this,"Enable Iris and install ChatGPT first",Toast.LENGTH_SHORT).show()
-        }
-        label("For any app, open it and enter inspect screen in the floating Iris panel. This saves a structural control report locally without screen text.")
-        button("View control report") {
-            val report = getSharedPreferences("iris_status", MODE_PRIVATE).getString("diagnostics", "") ?: ""
-            val view = TextView(this).apply { text = report.ifBlank { "No report yet" }; setTextIsSelectable(true); setPadding(20,20,20,20) }
-            android.app.AlertDialog.Builder(this).setTitle("Local control report").setView(ScrollView(this).apply { addView(view) })
-                .setPositiveButton("Close",null).setNeutralButton("Copy") { _, _ ->
-                    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Iris controls",report))
-                }.show()
-        }
-        button("Clear local control report") {
-            getSharedPreferences("iris_status", MODE_PRIVATE).edit().remove("diagnostics").apply()
-            Toast.makeText(this,"Control report cleared",Toast.LENGTH_SHORT).show()
-        }
-        button("Test attention bell") { bell.ring() }
-        button("Silence bell") { bell.stop() }
-        button("Stop Iris") { IrisService.instance?.cancelAll() }
-        label("Visual tasks: enter Visual task followed by your goal in the companion. Android 11+ and a vision-capable provider required. Each screenshot requires separate approval and may include sensitive visible information.")
-        label("Local controls work without a provider. AI tasks may transmit visible screen labels and instructions to your chosen provider only after consent. Avoid sensitive screens. Provider credentials are held in memory.")
-        setContentView(ScrollView(this).apply { addView(layout) })
+        dialog.show()
+    }
+    private fun privacy() {
+        val options=arrayOf("Disconnect AI provider","View local control report","Clear local control report")
+        AlertDialog.Builder(this).setTitle("Privacy & diagnostics")
+            .setItems(options) { _,index ->
+                when(index) {
+                    0 -> { IrisService.instance?.disconnectPlanner(); refresh() }
+                    1 -> {
+                        val report=getSharedPreferences("iris_status",MODE_PRIVATE).getString("diagnostics","").orEmpty()
+                        val view=ui.text(report.ifBlank { "No report yet. Say inspect screen to Iris in the target app." },13f).apply { setTextIsSelectable(true); setPadding(ui.dp(18),ui.dp(18),ui.dp(18),ui.dp(18)) }
+                        AlertDialog.Builder(this).setTitle("Local control report").setView(ScrollView(this).apply { addView(view) })
+                            .setPositiveButton("Close",null).setNeutralButton("Copy") { _,_ ->
+                                (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Iris controls",report))
+                            }.show()
+                    }
+                    2 -> { getSharedPreferences("iris_status",MODE_PRIVATE).edit().remove("diagnostics").apply(); Toast.makeText(this,"Report cleared",Toast.LENGTH_SHORT).show() }
+                }
+            }.setNegativeButton("Close",null).show()
     }
 }
