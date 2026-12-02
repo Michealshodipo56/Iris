@@ -74,7 +74,7 @@ jobs:
             adb shell wm dismiss-keyguard
             adb shell am start -W -n com.iris.assistant/.MainActivity > /tmp/iris-launch.txt && cat /tmp/iris-launch.txt && grep -q 'Status: ok' /tmp/iris-launch.txt
             sleep 2
-            adb shell dumpsys activity activities | grep -E 'mResumedActivity.*com.iris.assistant/.MainActivity'
+            adb shell uiautomator dump /sdcard/iris-preview.xml && adb pull /sdcard/iris-preview.xml /tmp/iris-preview.xml && grep -q 'text="Meet Iris"' /tmp/iris-preview.xml && grep -q 'package="com.iris.assistant"' /tmp/iris-preview.xml
             adb exec-out screencap -p > app/build/ui-previews/settings.png
             adb shell input swipe 160 500 160 180 450
             sleep 1
