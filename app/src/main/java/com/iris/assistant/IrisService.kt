@@ -199,16 +199,52 @@ class IrisService : AccessibilityService() {
                 } else { status("AI task: " + state); bell.ring() }
             }, { error -> companionOverlay?.show(); status(error); Toast.makeText(this,error,Toast.LENGTH_LONG).show(); bell.ring() })
     }
+    private var localResult: String? = null
+    private fun handleLocal(request: LocalRequest, launcher: AppLauncher, token: Long): Boolean {
+        when(request) {
+            is LocalRequest.Open -> {
+                val pkg = launcher.resolve(request.name) ?: return false
+                if (!launcher.open(request.name)) { status("App launch blocked"); bell.ring(); return true }
+                status("Opening " + request.name)
+                fun verify(attempt: Int) {
+                    if (!commandFence.isCurrent(token) || instance !== this || !deviceAvailable()) return
+                    if (ScreenController(this).observe()?.packageName == pkg) status("Opened " + request.name)
+                    else if (attempt < 5) handler.postDelayed({ verify(attempt+1) },700L)
+                    else { status("App opened request sent; foreground not verified"); bell.ring() }
+                }
+                handler.postDelayed({ verify(1) },700L)
+            }
+            LocalRequest.Home -> {
+                if (ScreenController(this).home()) status("Returned to home screen")
+                else { status("Home navigation unavailable"); bell.ring() }
+            }
+            LocalRequest.Back -> {
+                if (ScreenController(this).back()) status("Back navigation requested")
+                else { status("Back navigation unavailable"); bell.ring() }
+            }
+            LocalRequest.Stop -> cancelAll()
+            LocalRequest.Apps -> {
+                val apps = launcher.installed().map { it.name }.distinct()
+                localResult = if(apps.isEmpty()) "No launchable apps found." else apps.joinToString("\n")
+                status("Installed apps: " + apps.size)
+                companionOverlay?.openPanel()
+            }
+        }
+        return true
+    }
     private fun submitCommand(raw: String) {
         val command = raw.trim()
         if (command.isEmpty() || command.length > 10000) return
-        commandFence.advance()
+        val token = commandFence.advance()
+        localResult = null
         if (!deviceAvailable()) { cancelAll(); status("Device locked; task stopped"); return }
         stop("")
         expectedScroll = null; matchedScroll = false
         plannerSession?.cancel()
         stopMonitoring()
         val launcher = AppLauncher(this)
+        val local = LocalRequest.parse(command)
+        if(local != null && handleLocal(local,launcher,token)) return
         val watch = MonitorCommand.parse(command)
         when {
             watch != null -> startMonitoring(watch)
@@ -248,10 +284,6 @@ class IrisService : AccessibilityService() {
                     }, { session.cancel() })
                 }
             }
-            command.equals("go home",true) || command.equals("close current app",true) || command.equals("close this app",true) -> {
-                if (ScreenController(this).home()) status("Returned to home screen")
-                else { status("Home navigation unavailable"); bell.ring() }
-            }
             command.equals("inspect screen",true) -> {
                 val observed = ScreenController(this).observe()
                 if (observed == null) { status("Screen inspection failed"); bell.ring() }
@@ -264,15 +296,12 @@ class IrisService : AccessibilityService() {
             command.equals("inspect file",true) -> {
                 startActivity(android.content.Intent(this,FileActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-            command.startsWith("open ",true) && launcher.resolve(command.substring(5)) != null -> {
-                if (launcher.open(command.substring(5))) status("App launch requested")
-                else { status("App launch blocked"); bell.ring() }
-            }
             plannerSession != null -> {
                 status("Planning AI task")
                 plannerSession?.start(command)
             }
-            else -> { status("Configure AI provider first or enter an installed app name"); bell.ring() }
+            local is LocalRequest.Open -> { status("App not found or name is ambiguous. Say show installed apps."); bell.ring() }
+            else -> { status("Connect an AI provider in Iris settings for complex requests"); bell.ring() }
         }
     }
     fun submitVoice(command: String) {
@@ -288,7 +317,7 @@ class IrisService : AccessibilityService() {
             receiverRegistered = true
         }
         companionOverlay?.hide()
-        companionOverlay = CompanionOverlay(this, ::submitCommand, ::cancelAll) { prefs.getString("last_status","Ready").orEmpty() + "\n" + (plannerSession?.progress() ?: "No AI task") }
+        companionOverlay = CompanionOverlay(this, ::submitCommand, ::cancelAll) { prefs.getString("last_status","Ready").orEmpty() + "\n" + (localResult ?: plannerSession?.progress() ?: "Ready for a request") }
         runCatching { companionOverlay?.show() }
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
