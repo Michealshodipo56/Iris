@@ -26,13 +26,17 @@ class IrisService : AccessibilityService() {
     }
     private val screenOffReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+            if (intent?.action == android.content.Intent.ACTION_USER_PRESENT) {
+                if (instance === this@IrisService) companionOverlay?.show()
+                return
+            }
             if (intent?.action != android.content.Intent.ACTION_SCREEN_OFF) return
             commandFence.advance()
             val wasInteractive = active || plannerSession?.isActive() == true
             plannerSession?.cancel()
             expectedScroll = null; matchedScroll = false
             stop(if (active) "Device screen off; session stopped" else "")
-            companionOverlay?.show()
+            companionOverlay?.hide()
             if (wasInteractive) status("Interactive task stopped: device screen off")
         }
     }
@@ -125,6 +129,14 @@ class IrisService : AccessibilityService() {
         }.also { handler.postDelayed(it,request.minutes*60000L) }
         status("Monitoring " + channels.description() + " for " + request.minutes + " minutes")
         if (channels.screen) monitor.start(snapshot.packageName,request.label,request.minutes)
+    }
+    fun hasPlanner(): Boolean = plannerSession != null
+    fun deactivate() {
+        cancelAll()
+        disconnectPlanner()
+        companionOverlay?.hide()
+        instance = null
+        disableSelf()
     }
     fun disconnectPlanner() { commandFence.advance(); expectedScroll = null; matchedScroll = false; plannerSession?.close(); plannerSession = null; companionOverlay?.show() }
     fun cancelAll() { commandFence.advance(); expectedScroll = null; matchedScroll = false; stopMonitoring(); plannerSession?.cancel(); stop("Stopped by user"); companionOverlay?.setMood(RobotView.Mood.IDLE); companionOverlay?.show() }
@@ -236,6 +248,10 @@ class IrisService : AccessibilityService() {
                     }, { session.cancel() })
                 }
             }
+            command.equals("go home",true) || command.equals("close current app",true) || command.equals("close this app",true) -> {
+                if (ScreenController(this).home()) status("Returned to home screen")
+                else { status("Home navigation unavailable"); bell.ring() }
+            }
             command.equals("inspect screen",true) -> {
                 val observed = ScreenController(this).observe()
                 if (observed == null) { status("Screen inspection failed"); bell.ring() }
@@ -266,7 +282,7 @@ class IrisService : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
         if (!receiverRegistered) {
-            val filter = android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF)
+            val filter = android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF).apply { addAction(android.content.Intent.ACTION_USER_PRESENT) }
             if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(screenOffReceiver,filter,android.content.Context.RECEIVER_NOT_EXPORTED)
             else registerReceiver(screenOffReceiver,filter)
             receiverRegistered = true
