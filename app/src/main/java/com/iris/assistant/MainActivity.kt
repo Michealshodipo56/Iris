@@ -8,6 +8,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import kotlin.coroutines.startCoroutine
 
 class MainActivity : Activity() {
     private lateinit var ui: IrisUi
@@ -150,34 +151,82 @@ class MainActivity : Activity() {
             }.show()
     }
     private fun configureProvider() {
-        val fields=ui.column(18)
+        val savedProvider=ProviderPreferences(this)
+        val remembered=savedProvider.load()
+        val fields=ui.column(18).apply { isFocusableInTouchMode=true }
         val endpoint=ui.field("HTTPS chat completions endpoint").apply { inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
         val model=ui.field("Model identifier")
         val key=ui.field("API key (session only)",true)
+        endpoint.setText(remembered?.endpoint.orEmpty())
+        model.setText(remembered?.model.orEmpty())
+        val remember=CheckBox(this).apply {
+            text="Remember endpoint and model on this phone (not API key)"
+            isChecked=remembered != null
+            setTextColor(ui.ink)
+        }
         val consent=CheckBox(this).apply {
             text="Allow Iris to send task instructions and visible screen labels to this provider during AI tasks."
             setTextColor(ui.ink)
         }
+        val feedback=ui.text("",13f,ui.muted)
         ui.add(fields,ui.text("Connect a compatible AI model to understand your requests and plan actions across apps.",14f,ui.muted))
-        listOf(endpoint,model,key,consent).forEach { ui.add(fields,it,12) }
+        listOf(endpoint,model,key,remember,consent).forEach { ui.add(fields,it,12) }
+        ui.add(fields,ui.text("Test connection sends only a synthetic request to your selected provider. It may use your API allowance.",12f,ui.muted),12)
+        val test=ui.button("Test connection") {}
+        ui.add(fields,test,12)
+        ui.add(fields,feedback,8)
         val dialog=AlertDialog.Builder(this).setTitle("AI provider").setView(ScrollView(this).apply { addView(fields) })
             .setNegativeButton("Cancel",null).setPositiveButton("Connect",null).create()
+        fun validate(): Boolean {
+            val error=ProviderConfiguration.error(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString())
+            if(error != null) { feedback.text=error; return false }
+            return true
+        }
+        dialog.setOnDismissListener { key.text.clear() }
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            fields.requestFocus()
+            dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+            val connect=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            test.setOnClickListener {
+                if(!validate()) return@setOnClickListener
+                val planner=RemotePlanner(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString())
+                listOf(endpoint,model,key).forEach { it.isEnabled=false }
+                connect.isEnabled=false; test.isEnabled=false
+                feedback.text="Testing provider…"
+                Thread {
+                    val probe: suspend () -> Boolean = { planner.testConnection() }
+                    probe.startCoroutine(object : kotlin.coroutines.Continuation<Boolean> {
+                        override val context = kotlin.coroutines.EmptyCoroutineContext
+                        override fun resumeWith(result: Result<Boolean>) {
+                            runOnUiThread {
+                                if(isDestroyed || isFinishing || !dialog.isShowing) return@runOnUiThread
+                                listOf(endpoint,model,key).forEach { it.isEnabled=true }
+                                connect.isEnabled=true; test.isEnabled=true
+                                feedback.text=result.fold(
+                                    { if(it) "Connection successful. The model returned a valid Iris response." else "Provider responded, but the model did not return the expected Iris response." },
+                                    { PlannerFailure.describe(it) })
+                            }
+                        }
+                    })
+                }.start()
+            }
+            connect.setOnClickListener {
+                if(!validate()) return@setOnClickListener
                 val service=IrisService.instance
-                val url=runCatching { java.net.URL(endpoint.text.toString().trim()) }.getOrNull()
-                if(service == null || !consent.isChecked || url == null || url.protocol != "https" || url.userInfo != null || model.text.isBlank()) {
-                    Toast.makeText(this,"Activate Iris, enter an HTTPS endpoint and model, and approve screen sharing.",Toast.LENGTH_LONG).show()
+                if(service == null || !consent.isChecked) {
+                    feedback.text="Activate Iris and approve screen sharing before connecting."
                 } else {
                     service.configurePlanner(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString())
-                    key.text.clear(); dialog.dismiss(); refresh()
+                    if(remember.isChecked) savedProvider.save(endpoint.text.toString().trim(),model.text.toString().trim())
+                    else savedProvider.clear()
+                    dialog.dismiss(); refresh()
                 }
             }
         }
         dialog.show()
     }
     private fun privacy() {
-        val options=arrayOf("Disconnect AI provider","View local control report","Clear local control report")
+        val options=arrayOf("Disconnect AI provider","View local control report","Clear local control report","Forget saved endpoint and model")
         AlertDialog.Builder(this).setTitle("Privacy & diagnostics")
             .setItems(options) { _,index ->
                 when(index) {
@@ -191,6 +240,7 @@ class MainActivity : Activity() {
                             }.show()
                     }
                     2 -> { getSharedPreferences("iris_status",MODE_PRIVATE).edit().remove("diagnostics").apply(); Toast.makeText(this,"Report cleared",Toast.LENGTH_SHORT).show() }
+                    3 -> { ProviderPreferences(this).clear(); Toast.makeText(this,"Saved provider fields cleared",Toast.LENGTH_SHORT).show() }
                 }
             }.setNegativeButton("Close",null).show()
     }

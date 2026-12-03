@@ -44,6 +44,14 @@ class DeviceSmokeTest {
             onView(withText("Cancel")).perform(click())
         }
     }
+    @Test fun invalidProviderProbeDoesNotRequireNetwork() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            onView(withText("Configure AI provider")).perform(scrollTo(),click())
+            onView(withText("Test connection")).perform(scrollTo(),click())
+            onView(withText("Enter an HTTPS endpoint without embedded credentials, query parameters or fragments.")).perform(scrollTo()).check(matches(isDisplayed()))
+            onView(withText("Cancel")).perform(click())
+        }
+    }
     @Test fun providerConfigurationCanBeCancelled() {
         ActivityScenario.launch(MainActivity::class.java).use {
             onView(withText("Configure AI provider")).perform(scrollTo(),click())
