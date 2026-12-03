@@ -58,3 +58,10 @@ Choose a disposable UTF-8 text file, select Edit and save a copy, make a small c
 - Rotate the unlocked phone; the collapsed robot must remain reachable. Expand and close a panel after rotation to restore the new placement.
 - Change size and reduce motion through Appearance & position. Verify settings persist across app restarts. Reset position returns the robot near the right edge.
 - Mute the attention bell, trigger a completion alert, and check that the visual status still changes without sound. Preview sound must respect system silent mode.
+
+## Voice review and app restoration
+- Open a non-sensitive app, tap Iris and Speak. Review the transcript before sending. Context-dependent requests should resume only after the originating app/window is observed again.
+- Rotate during voice review; the draft should remain in memory. Cancel, then start another review. An earlier review cannot execute a new command.
+- Lock the device during voice review; unlock and attempt to submit. The expired request must not run. Start a fresh request instead.
+- Switch to another app during voice review. Context-dependent commands must stop if the original window cannot be verified; simple explicit app launches and Home may proceed from a usable unlocked screen.
+- Confirm speech-provider fallback and duplicate microphone-tap handling. No background microphone monitoring is enabled.
