@@ -151,17 +151,26 @@ class MainActivity : Activity() {
             }.show()
     }
     private fun configureProvider() {
-        val fields=ui.column(18)
+        val savedProvider=ProviderPreferences(this)
+        val remembered=savedProvider.load()
+        val fields=ui.column(18).apply { isFocusableInTouchMode=true }
         val endpoint=ui.field("HTTPS chat completions endpoint").apply { inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
         val model=ui.field("Model identifier")
         val key=ui.field("API key (session only)",true)
+        endpoint.setText(remembered?.endpoint.orEmpty())
+        model.setText(remembered?.model.orEmpty())
+        val remember=CheckBox(this).apply {
+            text="Remember endpoint and model on this phone (not API key)"
+            isChecked=remembered != null
+            setTextColor(ui.ink)
+        }
         val consent=CheckBox(this).apply {
             text="Allow Iris to send task instructions and visible screen labels to this provider during AI tasks."
             setTextColor(ui.ink)
         }
         val feedback=ui.text("",13f,ui.muted)
         ui.add(fields,ui.text("Connect a compatible AI model to understand your requests and plan actions across apps.",14f,ui.muted))
-        listOf(endpoint,model,key,consent).forEach { ui.add(fields,it,12) }
+        listOf(endpoint,model,key,remember,consent).forEach { ui.add(fields,it,12) }
         ui.add(fields,ui.text("Test connection sends only a synthetic request to your selected provider. It may use your API allowance.",12f,ui.muted),12)
         val test=ui.button("Test connection") {}
         ui.add(fields,test,12)
@@ -175,6 +184,8 @@ class MainActivity : Activity() {
         }
         dialog.setOnDismissListener { key.text.clear() }
         dialog.setOnShowListener {
+            fields.requestFocus()
+            dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
             val connect=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             test.setOnClickListener {
                 if(!validate()) return@setOnClickListener
@@ -206,6 +217,8 @@ class MainActivity : Activity() {
                     feedback.text="Activate Iris and approve screen sharing before connecting."
                 } else {
                     service.configurePlanner(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString())
+                    if(remember.isChecked) savedProvider.save(endpoint.text.toString().trim(),model.text.toString().trim())
+                    else savedProvider.clear()
                     dialog.dismiss(); refresh()
                 }
             }
@@ -213,7 +226,7 @@ class MainActivity : Activity() {
         dialog.show()
     }
     private fun privacy() {
-        val options=arrayOf("Disconnect AI provider","View local control report","Clear local control report")
+        val options=arrayOf("Disconnect AI provider","View local control report","Clear local control report","Forget saved endpoint and model")
         AlertDialog.Builder(this).setTitle("Privacy & diagnostics")
             .setItems(options) { _,index ->
                 when(index) {
@@ -227,6 +240,7 @@ class MainActivity : Activity() {
                             }.show()
                     }
                     2 -> { getSharedPreferences("iris_status",MODE_PRIVATE).edit().remove("diagnostics").apply(); Toast.makeText(this,"Report cleared",Toast.LENGTH_SHORT).show() }
+                    3 -> { ProviderPreferences(this).clear(); Toast.makeText(this,"Saved provider fields cleared",Toast.LENGTH_SHORT).show() }
                 }
             }.setNegativeButton("Close",null).show()
     }
