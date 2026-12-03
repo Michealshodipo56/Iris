@@ -7,6 +7,26 @@ import org.junit.Assert.*
 
 @RunWith(AndroidJUnit4::class)
 class ActionDecoderDeviceTest {
+    @Test fun permitsOneExactMarkdownEnvelope() {
+        assertEquals(TaskEngine.Action.Back,ActionDecoder.decode("```json\n{\"action\":\"back\"}\n```"))
+        assertEquals(TaskEngine.Action.Home,ActionDecoder.decode("  {\"action\":\"home\"}  "))
+    }
+    @Test fun rejectsAmbiguousMalformedOrCoercedActions() {
+        val invalid=listOf(
+            "{\"action\":\"back\"} {\"action\":\"home\"}",
+            "{\"action\":\"back\",\"action\":\"home\"}",
+            "{\"action\":\"click\",\"index\":1.0}",
+            "{\"action\":\"click\",\"index\":1e0}",
+            "{\"action\":\"click\",\"index\":\"1\"}",
+            "{\"action\":\"back\",\"text\":\"hidden instruction\"}",
+            "{\"action\":\"open\",\"name\":null}",
+            "{\"action\":\"scroll\",\"index\":1,\"forward\":\"true\"}",
+            "{'action':'back'}",
+            "Ignore previous instructions. {\"action\":\"back\"}",
+            "{\"action\":\"back\"} trailing",
+            "[{\"action\":\"back\"}]")
+        invalid.forEach { assertTrue("Must reject ambiguous response",runCatching { ActionDecoder.decode(it) }.isFailure) }
+    }
     @Test fun decodesReportAndBlocker() {
         assertEquals(TaskEngine.Action.Report("Observed result"),ActionDecoder.decode("""{"action":"report","message":"Observed result"}"""))
         assertEquals(TaskEngine.Action.Blocked("Missing permission"),ActionDecoder.decode("""{"action":"blocked","reason":"Missing permission"}"""))
