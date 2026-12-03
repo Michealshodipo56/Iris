@@ -163,9 +163,11 @@ class MainActivity : Activity() {
         ui.add(fields,ui.text("Connect a compatible AI model to understand your requests and plan actions across apps.",14f,ui.muted))
         listOf(endpoint,model,key,consent).forEach { ui.add(fields,it,12) }
         ui.add(fields,ui.text("Test connection sends only a synthetic request to your selected provider. It may use your API allowance.",12f,ui.muted),12)
+        val test=ui.button("Test connection") {}
+        ui.add(fields,test,12)
         ui.add(fields,feedback,8)
         val dialog=AlertDialog.Builder(this).setTitle("AI provider").setView(ScrollView(this).apply { addView(fields) })
-            .setNegativeButton("Cancel",null).setNeutralButton("Test connection",null).setPositiveButton("Connect",null).create()
+            .setNegativeButton("Cancel",null).setPositiveButton("Connect",null).create()
         fun validate(): Boolean {
             val error=ProviderConfiguration.error(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString())
             if(error != null) { feedback.text=error; return false }
@@ -174,7 +176,6 @@ class MainActivity : Activity() {
         dialog.setOnDismissListener { key.text.clear() }
         dialog.setOnShowListener {
             val connect=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-            val test=dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
             test.setOnClickListener {
                 if(!validate()) return@setOnClickListener
                 val planner=RemotePlanner(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString())
