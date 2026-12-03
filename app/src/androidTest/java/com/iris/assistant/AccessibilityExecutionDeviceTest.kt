@@ -3,7 +3,6 @@ package com.iris.assistant
 import android.app.UiAutomation
 import android.content.ComponentName
 import android.content.Intent
-import android.graphics.Bitmap
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -12,7 +11,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 import java.io.FileInputStream
 import java.util.concurrent.atomic.AtomicReference
 
@@ -44,11 +42,12 @@ class AccessibilityExecutionDeviceTest {
         shell(ui,if(value == "null") "settings delete secure $key" else "settings put secure $key '$value'")
     }
     private fun screenshot(ui: UiAutomation, name: String) {
-        val bitmap=ui.takeScreenshot() ?: error("Screenshot unavailable")
-        val directory=File(target.getExternalFilesDir(null),"ui-previews").apply { mkdirs() }
-        File(directory,name+".png").outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
-        bitmap.recycle()
+        require(name.matches(Regex("[a-z-]+")))
+        shell(ui,"mkdir -p /data/local/tmp/iris-ui-previews")
+        shell(ui,"screencap -p /data/local/tmp/iris-ui-previews/$name.png")
+        assertTrue(shell(ui,"stat -c %s /data/local/tmp/iris-ui-previews/$name.png").toLong() > 0)
     }
+
     @Test fun realOverlayAndApprovedControlsAcrossApplications() {
         val ui=instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
         val oldServices=shell(ui,"settings get secure enabled_accessibility_services")
