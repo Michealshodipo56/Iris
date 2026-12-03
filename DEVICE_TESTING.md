@@ -65,3 +65,8 @@ Choose a disposable UTF-8 text file, select Edit and save a copy, make a small c
 - Lock the device during voice review; unlock and attempt to submit. The expired request must not run. Start a fresh request instead.
 - Switch to another app during voice review. Context-dependent commands must stop if the original window cannot be verified; simple explicit app launches and Home may proceed from a usable unlocked screen.
 - Confirm speech-provider fallback and duplicate microphone-tap handling. No background microphone monitoring is enabled.
+
+## Unsent command drafts
+- Type a request, close the panel, and reopen it. The draft should remain without execution.
+- Clear the draft and verify Send is disabled. Send a valid request once; reopening the panel must not replay or retain it.
+- Lock the phone with an unsent draft, unlock, and reopen Iris. The draft must be empty.

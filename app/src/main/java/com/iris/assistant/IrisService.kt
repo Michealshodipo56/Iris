@@ -40,6 +40,7 @@ class IrisService : AccessibilityService() {
             plannerSession?.cancel()
             expectedScroll = null; matchedScroll = false
             stop(if (active) "Device screen off; session stopped" else "")
+            companionOverlay?.clearDraft()
             companionOverlay?.hide()
             if (wasInteractive) status("Interactive task stopped: device screen off")
         }
@@ -144,6 +145,7 @@ class IrisService : AccessibilityService() {
     fun deactivate() {
         cancelAll()
         disconnectPlanner()
+        companionOverlay?.clearDraft()
         companionOverlay?.hide()
         instance = null
         disableSelf()
@@ -346,6 +348,7 @@ class IrisService : AccessibilityService() {
             if(instance !== this || !commandFence.isCurrent(token) || !deviceAvailable()) return
             val current = ScreenController(this).observe()
             if(VoiceRequestGate.originMatches(request,current) || contextIndependent && current != null) {
+                companionOverlay?.clearDraft()
                 submitCommand(command)
             } else if(attempt < 6) handler.postDelayed({ resume(attempt+1) },350L)
             else {
