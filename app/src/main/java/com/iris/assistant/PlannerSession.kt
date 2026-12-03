@@ -119,6 +119,6 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
         if (engine.verified(success) == TaskEngine.State.RUNNING) request(if(wasWait) "Wait elapsed; inspect current screen. Task outcome is not established." else "Previous action verified")
         else if (engine.state == TaskEngine.State.BLOCKED) onError("Action verification failed")
     }
-    fun cancel() { generation++; busy = false; routine = false; currentAction = null; taskResult = null; timeout?.let { main.removeCallbacks(it) }; timeout = null; engine.cancel() }
+    fun cancel() { generation++; (planner as? CancellablePlanner)?.cancelPending(); busy = false; routine = false; currentAction = null; taskResult = null; timeout?.let { main.removeCallbacks(it) }; timeout = null; engine.cancel() }
     fun close() { cancel(); closed = true; worker.shutdownNow() }
 }

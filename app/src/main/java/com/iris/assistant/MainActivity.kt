@@ -19,8 +19,9 @@ class MainActivity : Activity() {
     private lateinit var appearanceLabel: TextView
     private lateinit var bellLabel: TextView
     private val companionPreferences by lazy { CompanionPreferences(this) }
+    private var providerProbe: RemotePlanner? = null
     private val bell by lazy { BellAlert(this) }
-    override fun onDestroy() { bell.stop(); super.onDestroy() }
+    override fun onDestroy() { providerProbe?.cancelPending(); providerProbe = null; bell.stop(); super.onDestroy() }
     private val refreshHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val refreshTask = object : Runnable {
         override fun run() { refresh(); refreshHandler.postDelayed(this,1000L) }
@@ -30,7 +31,7 @@ class MainActivity : Activity() {
     private fun refresh() {
         if (!::stateLabel.isInitialized) return
         val service = IrisService.instance
-        stateLabel.text = if (service != null) "Active · Available over your apps" else "Inactive · Enable Iris to begin"
+        stateLabel.text = when { service == null -> "Inactive · Enable Iris to begin"; service.companionUnavailable() -> "Needs attention · Companion could not appear"; else -> "Active · Available over your apps" }
         stateLabel.setTextColor(if(service != null) ui.mint else ui.muted)
         activation.text = if(service != null) "Turn Iris off" else "Activate Iris"
         providerLabel.text = if(service?.hasPlanner() == true) "Configured for this session" else "Not configured · Connect an AI model"
@@ -156,7 +157,7 @@ class MainActivity : Activity() {
         val fields=ui.column(18).apply { isFocusableInTouchMode=true }
         val endpoint=ui.field("HTTPS chat completions endpoint").apply { inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
         val model=ui.field("Model identifier")
-        val key=ui.field("API key (session only)",true)
+        val key=ui.field("API key (session only)",true).apply { isSaveEnabled=false }
         endpoint.setText(remembered?.endpoint.orEmpty())
         model.setText(remembered?.model.orEmpty())
         val remember=CheckBox(this).apply {
@@ -168,9 +169,13 @@ class MainActivity : Activity() {
             text="Allow Iris to send task instructions and visible screen labels to this provider during AI tasks."
             setTextColor(ui.ink)
         }
+        val shareApps=CheckBox(this).apply {
+            text="Also share up to eight app names and packages matching my request"
+            setTextColor(ui.ink)
+        }
         val feedback=ui.text("",13f,ui.muted)
         ui.add(fields,ui.text("Connect a compatible AI model to understand your requests and plan actions across apps.",14f,ui.muted))
-        listOf(endpoint,model,key,remember,consent).forEach { ui.add(fields,it,12) }
+        listOf(endpoint,model,key,remember,consent,shareApps).forEach { ui.add(fields,it,12) }
         ui.add(fields,ui.text("Test connection sends only a synthetic request to your selected provider. It may use your API allowance.",12f,ui.muted),12)
         val test=ui.button("Test connection") {}
         ui.add(fields,test,12)
@@ -182,7 +187,7 @@ class MainActivity : Activity() {
             if(error != null) { feedback.text=error; return false }
             return true
         }
-        dialog.setOnDismissListener { key.text.clear() }
+        dialog.setOnDismissListener { providerProbe?.cancelPending(); providerProbe = null; key.text.clear() }
         dialog.setOnShowListener {
             fields.requestFocus()
             dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
@@ -190,6 +195,7 @@ class MainActivity : Activity() {
             test.setOnClickListener {
                 if(!validate()) return@setOnClickListener
                 val planner=RemotePlanner(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString())
+                providerProbe = planner
                 listOf(endpoint,model,key).forEach { it.isEnabled=false }
                 connect.isEnabled=false; test.isEnabled=false
                 feedback.text="Testing provider…"
@@ -216,7 +222,7 @@ class MainActivity : Activity() {
                 if(service == null || !consent.isChecked) {
                     feedback.text="Activate Iris and approve screen sharing before connecting."
                 } else {
-                    service.configurePlanner(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString())
+                    service.configurePlanner(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString(),shareApps.isChecked)
                     if(remember.isChecked) savedProvider.save(endpoint.text.toString().trim(),model.text.toString().trim())
                     else savedProvider.clear()
                     dialog.dismiss(); refresh()

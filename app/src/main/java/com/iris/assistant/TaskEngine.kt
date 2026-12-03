@@ -70,7 +70,13 @@ class TaskEngine(private val screen: DeviceControls, private val apps: Applicati
             is Action.Blocked -> "AI-reported blocker: " + action.reason
             Action.Finish -> "Confirm that your requested task is complete"
         }
-        return if (snapshot == null) description else description + "\nApplication: " + snapshot.packageName
+        val preview = if (action is Action.SubmitEditor || action is Action.Click || action is Action.LongPress) {
+            snapshot?.elements?.filter { it.editable && it.label.isNotBlank() }?.take(8)
+                ?.joinToString("\n") { "Field ${it.index}: " + it.label.take(800) }?.take(4000).orEmpty()
+        } else ""
+        return description + (if (snapshot == null) "" else "\nApplication: " + snapshot.packageName) +
+            if (preview.isBlank()) "" else "\n\nVisible editor contents (local review only):\n" + preview +
+                "\nReview recipients and current content in the app. Hidden fields and final outcomes are not verified by this preview."
     }
     fun canAutoNavigate(action: Action): Boolean {
         val proposal = pending ?: return false
