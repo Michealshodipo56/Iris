@@ -6,6 +6,9 @@ interface Planner {
     suspend fun next(goal: String, screen: ScreenController.Snapshot?, previousResult: String): TaskEngine.Action
 }
 
+/** Optional transport cancellation in addition to the session's stale-result fence. */
+interface CancellablePlanner { fun cancelPending() }
+
 object ActionDecoder {
     fun decode(raw: String): TaskEngine.Action {
         require(raw.length <= 16000)

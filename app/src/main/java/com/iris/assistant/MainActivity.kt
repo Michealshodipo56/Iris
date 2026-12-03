@@ -19,8 +19,9 @@ class MainActivity : Activity() {
     private lateinit var appearanceLabel: TextView
     private lateinit var bellLabel: TextView
     private val companionPreferences by lazy { CompanionPreferences(this) }
+    private var providerProbe: RemotePlanner? = null
     private val bell by lazy { BellAlert(this) }
-    override fun onDestroy() { bell.stop(); super.onDestroy() }
+    override fun onDestroy() { providerProbe?.cancelPending(); providerProbe = null; bell.stop(); super.onDestroy() }
     private val refreshHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val refreshTask = object : Runnable {
         override fun run() { refresh(); refreshHandler.postDelayed(this,1000L) }
@@ -186,7 +187,7 @@ class MainActivity : Activity() {
             if(error != null) { feedback.text=error; return false }
             return true
         }
-        dialog.setOnDismissListener { key.text.clear() }
+        dialog.setOnDismissListener { providerProbe?.cancelPending(); providerProbe = null; key.text.clear() }
         dialog.setOnShowListener {
             fields.requestFocus()
             dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
@@ -194,6 +195,7 @@ class MainActivity : Activity() {
             test.setOnClickListener {
                 if(!validate()) return@setOnClickListener
                 val planner=RemotePlanner(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString())
+                providerProbe = planner
                 listOf(endpoint,model,key).forEach { it.isEnabled=false }
                 connect.isEnabled=false; test.isEnabled=false
                 feedback.text="Testing provider…"

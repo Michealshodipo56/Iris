@@ -6,7 +6,9 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
 /** Invoke on a worker thread. Credentials and endpoint are supplied by the caller. */
-class RemotePlanner(private val endpoint: String, private val model: String, private val apiKey: String, private val appLookup: ((String) -> List<AppLauncher.App>)? = null) : Planner {
+class RemotePlanner(private val endpoint: String, private val model: String, private val apiKey: String, private val appLookup: ((String) -> List<AppLauncher.App>)? = null) : Planner, CancellablePlanner {
+    private val cancellation = RequestCancellation()
+    override fun cancelPending() { cancellation.cancel() }
     /** A synthetic capability probe; no device observation or personal task is included. */
     suspend fun testConnection(): Boolean {
         val action = nextVisual("Connection test only. Return report(message) with the message IRIS_CONNECTION_OK. Do not propose any device action.",null,"Synthetic connection test",null,includeApps=false)
@@ -16,6 +18,7 @@ class RemotePlanner(private val endpoint: String, private val model: String, pri
         return nextVisual(goal,screen,previousResult,null)
     }
     suspend fun nextVisual(goal: String, screen: ScreenController.Snapshot?, previousResult: String, image: String?, includeApps: Boolean = true): TaskEngine.Action {
+        val requestToken = cancellation.token()
         require(ProviderConfiguration.error(endpoint,model,apiKey) == null)
         val url = URL(endpoint)
         val elements = JSONArray()
@@ -41,7 +44,10 @@ class RemotePlanner(private val endpoint: String, private val model: String, pri
             .put(JSONObject().put("role","system").put("content",system))
             .put(JSONObject().put("role","user").put("content",userContent)))
         val connection = url.openConnection() as HttpsURLConnection
+        val disconnect: () -> Unit = { connection.disconnect() }
+        check(cancellation.register(requestToken,disconnect)) { "Request cancelled" }
         try {
+            check(cancellation.isCurrent(requestToken)) { "Request cancelled" }
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 15000
             connection.readTimeout = 30000
@@ -50,6 +56,7 @@ class RemotePlanner(private val endpoint: String, private val model: String, pri
             connection.setRequestProperty("Content-Type","application/json")
             if (apiKey.isNotBlank()) connection.setRequestProperty("Authorization","Bearer " + apiKey)
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            check(cancellation.isCurrent(requestToken)) { "Request cancelled" }
             val code = connection.responseCode
             if (code !in 200..299) throw PlannerFailure.fromHttp(code)
             val response = connection.inputStream.bufferedReader().use { reader ->
@@ -65,7 +72,8 @@ class RemotePlanner(private val endpoint: String, private val model: String, pri
             }
             val content = JSONObject(response).getJSONArray("choices").getJSONObject(0)
                 .getJSONObject("message").getString("content")
+            check(cancellation.isCurrent(requestToken)) { "Request cancelled" }
             return ActionDecoder.decode(content)
-        } finally { connection.disconnect() }
+        } finally { cancellation.release(disconnect); connection.disconnect() }
     }
 }
