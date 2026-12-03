@@ -11,7 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
 
-class CompanionOverlay(private val context: Context, private val submit: (String) -> Unit, private val stopTask: () -> Unit, private val startVoice: () -> Unit, private val progress: () -> String = { "No AI task" }) {
+class CompanionOverlay(private val context: Context, private val submit: (String) -> Unit, private val stopTask: () -> Unit, private val startVoice: () -> Unit, private val onUnavailable: () -> Unit = {}, private val progress: () -> String = { "No AI task" }) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val ui = IrisUi(context)
     private val preferences = CompanionPreferences(context)
@@ -19,6 +19,16 @@ class CompanionOverlay(private val context: Context, private val submit: (String
     fun clearDraft() { draft.clear() }
     private val density = context.resources.displayMetrics.density
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    var attachmentFailed = false
+        private set
+    private var restorePanel: (() -> Unit)? = null
+    private fun attach(content: android.view.View, params: WindowManager.LayoutParams) {
+        runCatching { wm.addView(content,params) }.fold({
+            view=content; attachmentFailed=false
+        }, {
+            view=null; attachmentFailed=true; onUnavailable()
+        })
+    }
     private var moodLabel: TextView? = null
     private var progressLabel: TextView? = null
     private val refresh = object : Runnable {
@@ -72,7 +82,7 @@ class CompanionOverlay(private val context: Context, private val submit: (String
             height=-2
             softInputMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
         }
-        wm.addView(scroll,lp); view=scroll
+        attach(scroll,lp)
     }
     private var mood = RobotView.Mood.IDLE
     fun setMood(value: RobotView.Mood) {
@@ -90,11 +100,12 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.LEFT; this.x = this@CompanionOverlay.x; this.y = this@CompanionOverlay.y }
     fun hide() {
         handler.removeCallbacks(refresh)
+        restorePanel=null
         moodLabel = null; progressLabel = null
         view?.let { runCatching { wm.removeView(it) } }; view = null
     }
     fun showIfHidden() { if(view == null) show() }
-    fun refreshAppearance() { if(view is RobotView) show() }
+    fun refreshAppearance() { val restore=restorePanel; if (restore != null) restore() else if(view != null) show() }
     fun show() {
         hide()
         val b = RobotView(context,animate=preferences.animate,sizeDp=preferences.sizeDp).apply { mood = this@CompanionOverlay.mood; setOnClickListener { expand() } }
@@ -113,7 +124,8 @@ class CompanionOverlay(private val context: Context, private val submit: (String
                         val dm = context.resources.displayMetrics
                         x = (ox+e.rawX-sx).toInt().coerceIn(0,(dm.widthPixels-v.width).coerceAtLeast(0))
                         y = (oy+e.rawY-sy).toInt().coerceIn(0,(dm.heightPixels-v.height).coerceAtLeast(0))
-                        lp.x=x; lp.y=y; wm.updateViewLayout(v,lp)
+                        lp.x=x; lp.y=y
+                        runCatching { wm.updateViewLayout(v,lp) }.onFailure { hide(); attachmentFailed=true; onUnavailable() }
                     }; true
                 }
                 MotionEvent.ACTION_UP -> {
@@ -130,7 +142,7 @@ class CompanionOverlay(private val context: Context, private val submit: (String
                 else -> true
             }
         }
-        wm.addView(b,lp); view=b
+        attach(b,lp)
     }
     fun confirmAction(description: String, approve: () -> Unit, reject: () -> Unit) {
         decision(description, "Approve", "Cancel", approve, reject)
@@ -140,12 +152,14 @@ class CompanionOverlay(private val context: Context, private val submit: (String
     }
     private fun decision(message: String, yes: String, no: String, accept: () -> Unit, reject: () -> Unit) {
         hide()
+        restorePanel={ decision(message,yes,no,accept,reject) }
+        var decided=false
         val panel=panel()
         panel.addView(ui.text("Your attention",20f,ui.ink,true))
         panel.addView(ui.text("Review the next step before Iris proceeds.",13f,ui.muted))
         panel.addView(caption(message))
-        panel.addView(actionButton(yes,true) { show(); accept() })
-        panel.addView(actionButton(no,false) { show(); reject() })
+        panel.addView(actionButton(yes,true) { if (!decided) { decided=true; show(); accept() } })
+        panel.addView(actionButton(no,false) { if (!decided) { decided=true; show(); reject() } })
         present(panel,false)
     }
     /** App discovery stays on the device; selection is an explicit user-directed launch. */
@@ -154,7 +168,9 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         val panel=panel()
         panel.addView(ui.text("Choose an app",20f,ui.ink,true))
         panel.addView(caption("Select the exact app Iris should open. App names stay on your phone."))
+        var chosen=false
         val query=ui.field("Search apps or package names").apply { isSaveEnabled=false; setText(initialQuery) }
+        restorePanel={ chooseApplication(apps,query.text.toString(),select) }
         panel.addView(query)
         val count=caption("")
         panel.addView(count)
@@ -168,7 +184,7 @@ class CompanionOverlay(private val context: Context, private val submit: (String
             count.text=if(matches.isEmpty()) "No matching app. Change the search or cancel."
                 else "${matches.size} matching apps" + if(matches.size > 40) " · Refine your search to see more" else ""
             matches.take(40).forEach { app ->
-                choices.addView(actionButton(app.name + "\\n" + app.packageName,false) { show(); select(app) })
+                choices.addView(actionButton(app.name + "\n" + app.packageName,false) { if (!chosen) { chosen=true; show(); select(app) } })
             }
         }
         query.addTextChangedListener(object : android.text.TextWatcher {
@@ -185,6 +201,7 @@ class CompanionOverlay(private val context: Context, private val submit: (String
     fun openPanel() { expand() }
     private fun expand() {
         hide()
+        restorePanel={ expand() }
         val panel=panel().apply { isFocusableInTouchMode=true }
         val header=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
         val robot=RobotView(context,animate=false).apply { isClickable=false; mood=this@CompanionOverlay.mood }

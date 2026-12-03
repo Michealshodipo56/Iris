@@ -31,7 +31,7 @@ class MainActivity : Activity() {
     private fun refresh() {
         if (!::stateLabel.isInitialized) return
         val service = IrisService.instance
-        stateLabel.text = if (service != null) "Active · Available over your apps" else "Inactive · Enable Iris to begin"
+        stateLabel.text = when { service == null -> "Inactive · Enable Iris to begin"; service.companionUnavailable() -> "Needs attention · Companion could not appear"; else -> "Active · Available over your apps" }
         stateLabel.setTextColor(if(service != null) ui.mint else ui.muted)
         activation.text = if(service != null) "Turn Iris off" else "Activate Iris"
         providerLabel.text = if(service?.hasPlanner() == true) "Configured for this session" else "Not configured · Connect an AI model"
@@ -157,7 +157,7 @@ class MainActivity : Activity() {
         val fields=ui.column(18).apply { isFocusableInTouchMode=true }
         val endpoint=ui.field("HTTPS chat completions endpoint").apply { inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
         val model=ui.field("Model identifier")
-        val key=ui.field("API key (session only)",true)
+        val key=ui.field("API key (session only)",true).apply { isSaveEnabled=false }
         endpoint.setText(remembered?.endpoint.orEmpty())
         model.setText(remembered?.model.orEmpty())
         val remember=CheckBox(this).apply {

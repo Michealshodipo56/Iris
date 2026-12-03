@@ -21,11 +21,12 @@ class ScreenController(private val service: AccessibilityService) : DeviceContro
         val result = mutableListOf<Node>()
         queue.add(root)
         var visited = 0
+        var enqueued = 1
         while (queue.isNotEmpty() && visited++ < 1500) {
             val n = queue.removeFirst()
             if (n.isPassword) continue
             if (n.isVisibleToUser && n.isEnabled) result.add(n)
-            for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
+            for (i in 0 until minOf(n.childCount,1500-enqueued)) n.getChild(i)?.let { queue.add(it); enqueued++ }
         }
         return result
     }
@@ -66,6 +67,8 @@ class ScreenController(private val service: AccessibilityService) : DeviceContro
             return root.takeIf { it.window?.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION &&
                 it.packageName?.toString() !in setOf(service.packageName,"com.android.systemui") }
         }
+        // Unknown focused surfaces can be secure dialogs. Never fall through to an older app behind them.
+        if (windows.any { (it.isActive || it.isFocused) && it.root == null }) return null
         val roots = windows.mapNotNull { window -> window.root?.let { window to it } }
         val descriptors = roots.map { (window,root) ->
             val pkg = root.packageName?.toString().orEmpty()

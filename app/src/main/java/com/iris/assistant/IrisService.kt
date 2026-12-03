@@ -141,6 +141,7 @@ class IrisService : AccessibilityService() {
         super.onConfigurationChanged(newConfig)
         companionOverlay?.refreshAppearance()
     }
+    fun companionUnavailable(): Boolean = companionOverlay?.attachmentFailed == true
     fun hasPlanner(): Boolean = plannerSession != null
     fun deactivate() {
         cancelAll()
@@ -377,7 +378,7 @@ class IrisService : AccessibilityService() {
             receiverRegistered = true
         }
         companionOverlay?.hide()
-        companionOverlay = CompanionOverlay(this, ::submitAfterCollapse, ::cancelAll, ::beginVoice) { prefs.getString("last_status","Ready").orEmpty() + "\n" + (localResult ?: plannerSession?.progress() ?: "Ready for a request") }
+        companionOverlay = CompanionOverlay(this, ::submitAfterCollapse, ::cancelAll, ::beginVoice, onUnavailable={ status("Companion unavailable: reopen accessibility settings"); Toast.makeText(this,"Iris could not display its companion. Re-enable the accessibility service.",Toast.LENGTH_LONG).show() }) { prefs.getString("last_status","Ready").orEmpty() + "\n" + (localResult ?: plannerSession?.progress() ?: "Ready for a request") }
         if(deviceAvailable()) runCatching { companionOverlay?.show() }
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
