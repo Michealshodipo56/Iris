@@ -15,6 +15,8 @@ class CompanionOverlay(private val context: Context, private val submit: (String
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val ui = IrisUi(context)
     private val preferences = CompanionPreferences(context)
+    private val draft = CommandDraft()
+    fun clearDraft() { draft.clear() }
     private val density = context.resources.displayMetrics.density
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var moodLabel: TextView? = null
@@ -68,7 +70,7 @@ class CompanionOverlay(private val context: Context, private val submit: (String
             gravity=if(focus) Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL else Gravity.CENTER; x=0; y=if(focus) dp(20) else 0
             width=minOf(dp(360),(dm.widthPixels-dp(24)).coerceAtLeast(1))
             height=-2
-            softInputMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            softInputMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
         }
         wm.addView(scroll,lp); view=scroll
     }
@@ -149,7 +151,7 @@ class CompanionOverlay(private val context: Context, private val submit: (String
     fun openPanel() { expand() }
     private fun expand() {
         hide()
-        val panel=panel()
+        val panel=panel().apply { isFocusableInTouchMode=true }
         val header=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
         val robot=RobotView(context,animate=false).apply { isClickable=false; mood=this@CompanionOverlay.mood }
         header.addView(robot,LinearLayout.LayoutParams(dp(54),dp(54)))
@@ -164,7 +166,15 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         val input=ui.field("Type a request…").apply {
             inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines=2; maxLines=4
-            filters=arrayOf(android.text.InputFilter.LengthFilter(10000))
+            filters=arrayOf(android.text.InputFilter.LengthFilter(CommandDraft.MAX_LENGTH))
+            isSaveEnabled=false
+            setText(draft.text)
+            setSelection(text.length)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?,start: Int,count: Int,after: Int) {}
+                override fun onTextChanged(s: CharSequence?,start: Int,before: Int,count: Int) { draft.update(s?.toString().orEmpty()) }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
         }
         ui.add(panel,input,14)
         val actions=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
@@ -172,17 +182,24 @@ class CompanionOverlay(private val context: Context, private val submit: (String
             show()
             startVoice()
         },LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(8) })
-        actions.addView(ui.button("Send",true) {
-            val command=input.text.toString().trim()
-            if(command.isNotEmpty()) { show(); submit(command) }
-        },LinearLayout.LayoutParams(0,-2,1f))
+        val send=ui.button("Send",true) {
+            draft.consume()?.let { command -> show(); submit(command) }
+        }.apply { isEnabled=draft.text.isNotBlank() }
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?,start: Int,count: Int,after: Int) {}
+            override fun onTextChanged(s: CharSequence?,start: Int,before: Int,count: Int) { send.isEnabled=!s.isNullOrBlank() }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        actions.addView(send,LinearLayout.LayoutParams(0,-2,1f))
         ui.add(panel,actions,8)
+        ui.add(panel,ui.button("Clear draft") { input.text.clear() },6)
         val resultCard=ui.column(12).apply { background=ui.shape(ui.background,16) }
         ui.add(resultCard,ui.text("ACTIVITY",11f,ui.muted,true))
         progressLabel=ui.text(progress(),13f,ui.ink).apply { setTextIsSelectable(true) }.also { ui.add(resultCard,it,6) }
         ui.add(panel,resultCard,14)
         ui.add(panel,ui.button("Stop current task") { stopTask(); show() },10)
         present(panel,true)
+        panel.requestFocus()
         handler.post(refresh)
     }
 }
