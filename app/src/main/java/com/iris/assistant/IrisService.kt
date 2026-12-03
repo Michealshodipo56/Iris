@@ -18,6 +18,7 @@ class IrisService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private val supervisorHandler = Handler(Looper.getMainLooper())
     private val commandFence = SessionFence()
+    private val voiceRequests = VoiceRequestGate()
     private var receiverRegistered = false
     private fun deviceAvailable(): Boolean {
         val keyguard = getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager
@@ -34,6 +35,7 @@ class IrisService : AccessibilityService() {
             }
             if (intent?.action != android.content.Intent.ACTION_SCREEN_OFF) return
             commandFence.advance()
+            voiceRequests.clear()
             val wasInteractive = active || plannerSession?.isActive() == true
             plannerSession?.cancel()
             expectedScroll = null; matchedScroll = false
@@ -147,7 +149,7 @@ class IrisService : AccessibilityService() {
         disableSelf()
     }
     fun disconnectPlanner() { commandFence.advance(); expectedScroll = null; matchedScroll = false; plannerSession?.close(); plannerSession = null; companionOverlay?.show() }
-    fun cancelAll() { localResult = null; commandFence.advance(); expectedScroll = null; matchedScroll = false; stopMonitoring(); plannerSession?.cancel(); stop("Stopped by user"); companionOverlay?.setMood(RobotView.Mood.IDLE); companionOverlay?.show() }
+    fun cancelAll() { voiceRequests.clear(); localResult = null; commandFence.advance(); expectedScroll = null; matchedScroll = false; stopMonitoring(); plannerSession?.cancel(); stop("Stopped by user"); companionOverlay?.setMood(RobotView.Mood.IDLE); companionOverlay?.show() }
     fun configurePlanner(endpoint: String, model: String, key: String) {
         disconnectPlanner()
         plannerSession = PlannerSession(TaskEngine(ScreenController(this), AppLauncher(this)), RemotePlanner(endpoint,model,key),
@@ -316,9 +318,43 @@ class IrisService : AccessibilityService() {
         val token = commandFence.advance()
         handler.postDelayed({ if (instance === this && commandFence.isCurrent(token) && deviceAvailable()) submitCommand(command) },250L)
     }
-    fun submitVoice(command: String) {
+    private fun beginVoice() {
+        cancelAll()
         val token = commandFence.advance()
-        handler.postDelayed({ if (instance === this && commandFence.isCurrent(token) && deviceAvailable()) submitCommand(command) },800)
+        handler.postDelayed({
+            if(instance !== this || !commandFence.isCurrent(token) || !deviceAvailable()) return@postDelayed
+            val request = voiceRequests.begin(token,ScreenController(this).observe())
+            runCatching {
+                startActivity(android.content.Intent(this,VoiceActivity::class.java)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra("voice_request_id",request.id))
+            }.onFailure {
+                voiceRequests.cancel(request.id)
+                status("Speech input unavailable"); bell.ring()
+            }
+        },250L)
+    }
+    fun cancelVoice(id: String) { voiceRequests.cancel(id) }
+    fun submitVoice(id: String,command: String): Boolean {
+        if(!deviceAvailable() || command.isBlank() || command.length > 10000) return false
+        val request = voiceRequests.consume(id,commandFence::isCurrent) ?: return false
+        val token = commandFence.advance()
+        val local = LocalRequest.parse(command)
+        val contextIndependent = local is LocalRequest.Open && AppLauncher(this).resolve(local.name) != null ||
+            local == LocalRequest.Home || local == LocalRequest.Apps || local == LocalRequest.Stop
+        fun resume(attempt: Int) {
+            if(instance !== this || !commandFence.isCurrent(token) || !deviceAvailable()) return
+            val current = ScreenController(this).observe()
+            if(VoiceRequestGate.originMatches(request,current) || contextIndependent && current != null) {
+                submitCommand(command)
+            } else if(attempt < 6) handler.postDelayed({ resume(attempt+1) },350L)
+            else {
+                status("Voice request stopped: original app or window not verified")
+                bell.ring()
+            }
+        }
+        handler.postDelayed({ resume(1) },350L)
+        return true
     }
     override fun onServiceConnected() {
         instance = this
@@ -329,7 +365,7 @@ class IrisService : AccessibilityService() {
             receiverRegistered = true
         }
         companionOverlay?.hide()
-        companionOverlay = CompanionOverlay(this, ::submitAfterCollapse, ::cancelAll) { prefs.getString("last_status","Ready").orEmpty() + "\n" + (localResult ?: plannerSession?.progress() ?: "Ready for a request") }
+        companionOverlay = CompanionOverlay(this, ::submitAfterCollapse, ::cancelAll, ::beginVoice) { prefs.getString("last_status","Ready").orEmpty() + "\n" + (localResult ?: plannerSession?.progress() ?: "Ready for a request") }
         if(deviceAvailable()) runCatching { companionOverlay?.show() }
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -349,7 +385,7 @@ class IrisService : AccessibilityService() {
         if (started && event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName?.toString() != "com.openai.chatgpt") stop("Window changed")
     }
     override fun onInterrupt() { cancelAll(); status("Interrupted") }
-    override fun onDestroy() { commandFence.advance(); if (receiverRegistered) { unregisterReceiver(screenOffReceiver); receiverRegistered = false }; handler.removeCallbacksAndMessages(null); stopMonitoring(); plannerSession?.close(); plannerSession = null; companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
+    override fun onDestroy() { voiceRequests.clear(); commandFence.advance(); if (receiverRegistered) { unregisterReceiver(screenOffReceiver); receiverRegistered = false }; handler.removeCallbacksAndMessages(null); stopMonitoring(); plannerSession?.close(); plannerSession = null; companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
     fun armDiagnostics() {
         cancelAll()
         if (!deviceAvailable()) return
