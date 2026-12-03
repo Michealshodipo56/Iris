@@ -11,7 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
 
-class CompanionOverlay(private val context: Context, private val submit: (String) -> Unit, private val stopTask: () -> Unit, private val progress: () -> String = { "No AI task" }) {
+class CompanionOverlay(private val context: Context, private val submit: (String) -> Unit, private val stopTask: () -> Unit, private val startVoice: () -> Unit, private val progress: () -> String = { "No AI task" }) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val ui = IrisUi(context)
     private val preferences = CompanionPreferences(context)
@@ -170,7 +170,7 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         val actions=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
         actions.addView(ui.button("Speak") {
             show()
-            runCatching { context.startActivity(android.content.Intent(context,VoiceActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            startVoice()
         },LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(8) })
         actions.addView(ui.button("Send",true) {
             val command=input.text.toString().trim()
