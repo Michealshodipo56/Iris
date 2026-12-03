@@ -168,9 +168,13 @@ class MainActivity : Activity() {
             text="Allow Iris to send task instructions and visible screen labels to this provider during AI tasks."
             setTextColor(ui.ink)
         }
+        val shareApps=CheckBox(this).apply {
+            text="Also share up to eight app names and packages matching my request"
+            setTextColor(ui.ink)
+        }
         val feedback=ui.text("",13f,ui.muted)
         ui.add(fields,ui.text("Connect a compatible AI model to understand your requests and plan actions across apps.",14f,ui.muted))
-        listOf(endpoint,model,key,remember,consent).forEach { ui.add(fields,it,12) }
+        listOf(endpoint,model,key,remember,consent,shareApps).forEach { ui.add(fields,it,12) }
         ui.add(fields,ui.text("Test connection sends only a synthetic request to your selected provider. It may use your API allowance.",12f,ui.muted),12)
         val test=ui.button("Test connection") {}
         ui.add(fields,test,12)
@@ -216,7 +220,7 @@ class MainActivity : Activity() {
                 if(service == null || !consent.isChecked) {
                     feedback.text="Activate Iris and approve screen sharing before connecting."
                 } else {
-                    service.configurePlanner(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString())
+                    service.configurePlanner(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString(),shareApps.isChecked)
                     if(remember.isChecked) savedProvider.save(endpoint.text.toString().trim(),model.text.toString().trim())
                     else savedProvider.clear()
                     dialog.dismiss(); refresh()

@@ -152,9 +152,9 @@ class IrisService : AccessibilityService() {
     }
     fun disconnectPlanner() { commandFence.advance(); expectedScroll = null; matchedScroll = false; plannerSession?.close(); plannerSession = null; companionOverlay?.show() }
     fun cancelAll() { voiceRequests.clear(); localResult = null; commandFence.advance(); expectedScroll = null; matchedScroll = false; stopMonitoring(); plannerSession?.cancel(); stop("Stopped by user"); companionOverlay?.setMood(RobotView.Mood.IDLE); companionOverlay?.show() }
-    fun configurePlanner(endpoint: String, model: String, key: String) {
+    fun configurePlanner(endpoint: String, model: String, key: String, shareMatchingApps: Boolean = false) {
         disconnectPlanner()
-        plannerSession = PlannerSession(TaskEngine(ScreenController(this), AppLauncher(this)), RemotePlanner(endpoint,model,key),
+        plannerSession = PlannerSession(TaskEngine(ScreenController(this), AppLauncher(this)), RemotePlanner(endpoint,model,key,if (shareMatchingApps) ({ goal: String -> RelevantApps.forGoal(goal,AppLauncher(this).installed()) }) else null),
             { action, state ->
                 if (state == TaskEngine.State.AWAITING_CONFIRMATION) {
                     val session = plannerSession ?: return@PlannerSession
