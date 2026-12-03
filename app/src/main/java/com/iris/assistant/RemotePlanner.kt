@@ -6,7 +6,8 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
 /** Invoke on a worker thread. Credentials and endpoint are supplied by the caller. */
-class RemotePlanner(private val endpoint: String, private val model: String, private val apiKey: String, private val appLookup: ((String) -> List<AppLauncher.App>)? = null) : Planner, CancellablePlanner {
+class RemotePlanner(private val endpoint: String, private val model: String, private val apiKey: String, private val appLookup: ((String) -> List<AppLauncher.App>)? = null,
+    private val connectionFactory: (URL) -> HttpsURLConnection = { it.openConnection() as HttpsURLConnection }) : Planner, CancellablePlanner {
     private val cancellation = RequestCancellation()
     override fun cancelPending() { cancellation.cancel() }
     /** A synthetic capability probe; no device observation or personal task is included. */
@@ -43,7 +44,7 @@ class RemotePlanner(private val endpoint: String, private val model: String, pri
         val body = JSONObject().put("model", model).put("messages", JSONArray()
             .put(JSONObject().put("role","system").put("content",system))
             .put(JSONObject().put("role","user").put("content",userContent)))
-        val connection = url.openConnection() as HttpsURLConnection
+        val connection = connectionFactory(url)
         val disconnect: () -> Unit = { connection.disconnect() }
         check(cancellation.register(requestToken,disconnect)) { "Request cancelled" }
         try {
