@@ -195,6 +195,7 @@ class IrisService : AccessibilityService() {
                                 } else {
                                     expectedScroll = null
                                     companionOverlay?.setMood(RobotView.Mood.WAITING)
+                                    bell.ring()
                                     companionOverlay?.verifyAction { success ->
                                         if (plannerSession === session && session.isCurrent(token)) {
                                             companionOverlay?.setMood(RobotView.Mood.WORKING)
@@ -207,7 +208,7 @@ class IrisService : AccessibilityService() {
                         } else { status("AI task: " + result); bell.ring() }
                     }
                     if ((action is TaskEngine.Action.Open && AppLauncher(this).resolve(action.name) != null && !((getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked)) || action is TaskEngine.Action.Wait || session.canAutoNavigate(action)) execute()
-                    else { companionOverlay?.setMood(RobotView.Mood.WAITING); companionOverlay?.confirmAction(session.approvalDescription(action), execute, { if (plannerSession === session && session.isCurrent(token)) session.cancel(); companionOverlay?.setMood(RobotView.Mood.IDLE) }) }
+                    else { bell.ring(); companionOverlay?.setMood(RobotView.Mood.WAITING); companionOverlay?.confirmAction(session.approvalDescription(action), execute, { if (plannerSession === session && session.isCurrent(token)) session.cancel(); companionOverlay?.setMood(RobotView.Mood.IDLE) }) }
                 } else { status("AI task: " + state); bell.ring() }
             }, { error -> companionOverlay?.show(); status(error); Toast.makeText(this,error,Toast.LENGTH_LONG).show(); bell.ring() })
     }
@@ -215,7 +216,14 @@ class IrisService : AccessibilityService() {
     private fun handleLocal(request: LocalRequest, launcher: AppLauncher, token: Long): Boolean {
         when(request) {
             is LocalRequest.Open -> {
-                val pkg = launcher.resolve(request.name) ?: return false
+                val pkg = launcher.resolve(request.name)
+                if (pkg == null) {
+                    status("Choose an app to open")
+                    companionOverlay?.chooseApplication(launcher.installed(),request.name) { app ->
+                        if (commandFence.isCurrent(token) && deviceAvailable()) submitAfterCollapse("open " + app.packageName)
+                    }
+                    return true
+                }
                 if (!launcher.open(request.name)) { status("App launch blocked"); bell.ring(); return true }
                 status("Opening " + request.name)
                 fun verify(attempt: Int) {
@@ -236,10 +244,11 @@ class IrisService : AccessibilityService() {
             }
             LocalRequest.Stop -> cancelAll()
             LocalRequest.Apps -> {
-                val apps = AppNameResolver.displayNames(launcher.installed())
-                localResult = if(apps.isEmpty()) "No launchable apps found." else "Say open followed by the app name or package name.\n\n" + apps.joinToString("\n")
+                val apps = launcher.installed()
                 status("Installed apps: " + apps.size)
-                companionOverlay?.openPanel()
+                companionOverlay?.chooseApplication(apps) { app ->
+                    if (commandFence.isCurrent(token) && deviceAvailable()) submitAfterCollapse("open " + app.packageName)
+                }
             }
         }
         return true

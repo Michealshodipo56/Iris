@@ -148,6 +148,40 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         panel.addView(actionButton(no,false) { show(); reject() })
         present(panel,false)
     }
+    /** App discovery stays on the device; selection is an explicit user-directed launch. */
+    fun chooseApplication(apps: List<AppLauncher.App>, initialQuery: String = "", select: (AppLauncher.App) -> Unit) {
+        hide()
+        val panel=panel()
+        panel.addView(ui.text("Choose an app",20f,ui.ink,true))
+        panel.addView(caption("Select the exact app Iris should open. App names stay on your phone."))
+        val query=ui.field("Search apps or package names").apply { isSaveEnabled=false; setText(initialQuery) }
+        panel.addView(query)
+        val count=caption("")
+        panel.addView(count)
+        val choices=ui.column()
+        panel.addView(choices)
+        fun render() {
+            choices.removeAllViews()
+            val term=query.text.toString().trim()
+            val matches=apps.filter { it.name.contains(term,true) || it.packageName.contains(term,true) }
+                .distinctBy { it.packageName }
+            count.text=if(matches.isEmpty()) "No matching app. Change the search or cancel."
+                else "${matches.size} matching apps" + if(matches.size > 40) " · Refine your search to see more" else ""
+            matches.take(40).forEach { app ->
+                choices.addView(actionButton(app.name + "\\n" + app.packageName,false) { show(); select(app) })
+            }
+        }
+        query.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?,start: Int,count: Int,after: Int) {}
+            override fun onTextChanged(s: CharSequence?,start: Int,before: Int,count: Int) { render() }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        render()
+        panel.addView(actionButton("Cancel",false) { show() })
+        present(panel,true)
+        panel.isFocusableInTouchMode=true
+        panel.requestFocus()
+    }
     fun openPanel() { expand() }
     private fun expand() {
         hide()
