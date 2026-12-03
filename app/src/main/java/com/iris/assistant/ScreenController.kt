@@ -59,16 +59,38 @@ class ScreenController(private val service: AccessibilityService) : DeviceContro
         (n.contentDescription ?: n.text ?: "").toString().take(500), n.isClickable, n.isEditable, n.isScrollable, n.actionList.any { it.id == Node.ACTION_COPY }, n.isEditable && n.actionList.any { it.id == Node.ACTION_PASTE }, n.actionList.any { it.id == Node.ACTION_SCROLL_FORWARD }, n.actionList.any { it.id == Node.ACTION_SCROLL_BACKWARD }, if (n.isEditable) digest(n.text?.toString().orEmpty()) else null,
         clickTarget(n,i,all),n.viewIdResourceName.orEmpty().take(200),rect(n).flattenToString(),n.isLongClickable,n.isFocused,canSubmit(n),n.isEditable && n.actionList.any { it.id == Node.ACTION_SET_SELECTION },
         if(n.isEditable) n.text?.length ?: -1 else -1, if(n.isEditable) n.textSelectionStart else -1, if(n.isEditable) n.textSelectionEnd else -1)
+    private fun foregroundRoot(): Node? {
+        val windows = service.windows
+        if (windows.isEmpty()) {
+            val root = service.rootInActiveWindow ?: return null
+            return root.takeIf { it.window?.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION &&
+                it.packageName?.toString() !in setOf(service.packageName,"com.android.systemui") }
+        }
+        val roots = windows.mapNotNull { window -> window.root?.let { window to it } }
+        val descriptors = roots.map { (window,root) ->
+            val pkg = root.packageName?.toString().orEmpty()
+            val kind = when (window.type) {
+                android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION -> ForegroundWindowPolicy.Kind.APPLICATION
+                android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD -> ForegroundWindowPolicy.Kind.INPUT_METHOD
+                android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY ->
+                    if (pkg == service.packageName) ForegroundWindowPolicy.Kind.IRIS_OVERLAY else ForegroundWindowPolicy.Kind.OTHER
+                else -> ForegroundWindowPolicy.Kind.OTHER
+            }
+            ForegroundWindowPolicy.Window(window.id,pkg,kind,window.layer,window.isActive,window.isFocused)
+        }
+        val id = ForegroundWindowPolicy.select(descriptors,service.packageName) ?: return null
+        return roots.singleOrNull { it.first.id == id }?.second
+    }
     override fun observe(): Snapshot? {
         if (!available()) return null
-        val root = service.rootInActiveWindow ?: return null
+        val root = foregroundRoot() ?: return null
         val pkg = root.packageName?.toString() ?: return null
         if (pkg == service.packageName || pkg == "com.android.systemui") return null
         return Snapshot(pkg, root.windowId, nodes(root).let { all -> all.mapIndexed { i,n -> describe(n,i,all) } })
     }
     private fun target(snapshot: Snapshot, index: Int): Node? {
         if (!available()) return null
-        val root = service.rootInActiveWindow ?: return null
+        val root = foregroundRoot() ?: return null
         if (root.packageName?.toString() != snapshot.packageName || root.windowId != snapshot.windowId) return null
         val current = nodes(root)
         if (current.mapIndexed { i,n -> describe(n,i,current) } != snapshot.elements) return null
@@ -121,7 +143,7 @@ class ScreenController(private val service: AccessibilityService) : DeviceContro
     }
     override fun swipe(snapshot: Snapshot, direction: String): Boolean {
         if (observe() != snapshot) return false
-        val root = service.rootInActiveWindow ?: return false
+        val root = foregroundRoot() ?: return false
         val bounds = android.graphics.Rect().also { root.getBoundsInScreen(it) }
         if (bounds.width() < 100 || bounds.height() < 100) return false
         val x = bounds.exactCenterX()
