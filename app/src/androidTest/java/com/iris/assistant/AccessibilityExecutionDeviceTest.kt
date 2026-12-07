@@ -63,7 +63,13 @@ class AccessibilityExecutionDeviceTest {
             val previous=if(oldServices == "null") emptyList() else oldServices.split(':').filter { it.isNotBlank() }
             val services=previous.filterNot { it == component } + component
             require(services.all { it.matches(Regex("[A-Za-z0-9_./]+")) })
-            if (previous != services || main { IrisService.instance == null })
+            val needsRebind=main { IrisService.instance == null }
+            if (needsRebind) {
+                shell(ui,"settings put secure enabled_accessibility_services ''")
+                shell(ui,"settings put secure accessibility_enabled 0")
+                shell(ui,"settings put secure accessibility_enabled 1")
+            }
+            if (previous != services || needsRebind)
                 shell(ui,"settings put secure enabled_accessibility_services '"+services.joinToString(":")+"'")
             shell(ui,"settings put secure accessibility_enabled 1")
             try { waitFor("Iris accessibility service") { main { IrisService.instance != null } } }
