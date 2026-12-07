@@ -234,6 +234,47 @@ class IrisService : AccessibilityService() {
                 if (ScreenController(this).back()) status("Back navigation requested")
                 else { status("Back navigation unavailable"); bell.ring() }
             }
+            LocalRequest.Help -> {
+                localResult = LocalNavigation.help
+                status("Local command guide")
+                companionOverlay?.openPanel()
+            }
+            LocalRequest.CurrentApp -> {
+                val current = ScreenController(this).observe()
+                if(current == null) {
+                    status("Current app unavailable"); bell.ring()
+                } else {
+                    val name = launcher.installed().firstOrNull { it.packageName == current.packageName }?.name
+                    localResult = if(name == null) current.packageName else "$name (${current.packageName})"
+                    status("Current app identified")
+                    companionOverlay?.openPanel()
+                }
+            }
+            is LocalRequest.Scroll -> {
+                val screen = ScreenController(this)
+                val before = screen.observe()
+                val action = LocalNavigation.scrollTarget(before,request.forward)
+                if(before == null || action == null) {
+                    status("Scrolling unavailable: no unique supported list"); bell.ring()
+                } else {
+                    expectedScroll = ScrollEvidence.expected(action,before,SystemClock.uptimeMillis())
+                    matchedScroll = false
+                    if(!screen.scroll(before,action.index,action.forward)) {
+                        expectedScroll = null
+                        status("Scroll request failed"); bell.ring()
+                    } else {
+                        status("Scrolling")
+                        handler.postDelayed({
+                            if(instance === this && commandFence.isCurrent(token) && deviceAvailable()) {
+                                val result = ActionVerifier.verify(action,before,screen.observe(),scrollEvidence=matchedScroll)
+                                expectedScroll = null; matchedScroll = false
+                                if(result == ActionVerifier.Result.VERIFIED) status("Scroll completed")
+                                else { status("Scroll requested; movement not verified"); bell.ring() }
+                            }
+                        },1200L)
+                    }
+                }
+            }
             LocalRequest.Stop -> cancelAll()
             LocalRequest.Apps -> {
                 val apps = AppNameResolver.displayNames(launcher.installed())
@@ -343,7 +384,7 @@ class IrisService : AccessibilityService() {
         val token = commandFence.advance()
         val local = LocalRequest.parse(command)
         val contextIndependent = local is LocalRequest.Open && AppLauncher(this).resolve(local.name) != null ||
-            local == LocalRequest.Home || local == LocalRequest.Apps || local == LocalRequest.Stop
+            local == LocalRequest.Home || local == LocalRequest.Apps || local == LocalRequest.Stop || local == LocalRequest.Help
         fun resume(attempt: Int) {
             if(instance !== this || !commandFence.isCurrent(token) || !deviceAvailable()) return
             val current = ScreenController(this).observe()
