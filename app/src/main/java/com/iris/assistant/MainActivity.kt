@@ -154,16 +154,19 @@ class MainActivity : Activity() {
     }
     private fun configureProvider() {
         val savedProvider=ProviderPreferences(this)
-        val remembered=savedProvider.load()
+        val secrets=ProviderSecrets(this)
         val fields=ui.column(18).apply { isFocusableInTouchMode=true }
-        val endpoint=ui.field("HTTPS chat completions endpoint").apply { inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
-        val model=ui.field("Model identifier")
-        val key=ui.field("API key (session only)",true).apply { isSaveEnabled=false }
-        endpoint.setText(remembered?.endpoint.orEmpty())
-        model.setText(remembered?.model.orEmpty())
+        val providers=ProviderCatalog.profiles
+        val provider=Spinner(this).apply {
+            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,providers.map { it.label })
+            setSelection(providers.indexOfFirst { it.id == savedProvider.selectedProvider }.coerceAtLeast(0))
+        }
+        val endpoint=ui.field("Custom HTTPS chat completions endpoint").apply { inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
+        val model=ui.field("Model identifier (choose from the list)")
+        val key=ui.field("API key",true).apply { isSaveEnabled=false }
         val remember=CheckBox(this).apply {
-            text="Remember endpoint and model on this phone (not API key)"
-            isChecked=remembered != null
+            text="Save this key encrypted on this phone"
+            isChecked=secrets.hasKey(savedProvider.selectedProvider)
             setTextColor(ui.ink)
         }
         val consent=CheckBox(this).apply {
@@ -175,8 +178,8 @@ class MainActivity : Activity() {
             setTextColor(ui.ink)
         }
         val feedback=ui.text("",13f,ui.muted)
-        ui.add(fields,ui.text("Connect a compatible AI model to understand your requests and plan actions across apps.",14f,ui.muted))
-        listOf(endpoint,model,key,remember,consent,shareApps).forEach { ui.add(fields,it,12) }
+        ui.add(fields,ui.text("Choose a provider, add its API key, then browse its models. Custom compatible providers can use their own endpoint.",14f,ui.muted))
+        listOf(provider,endpoint,key,remember,model,consent,shareApps).forEach { ui.add(fields,it,12) }
         val discover=ui.button("Browse available models") {}
         ui.add(fields,discover,12)
         ui.add(fields,ui.text("Test connection sends only a synthetic request to your selected provider. It may use your API allowance.",12f,ui.muted),12)
@@ -185,9 +188,23 @@ class MainActivity : Activity() {
         ui.add(fields,feedback,8)
         val dialog=AlertDialog.Builder(this).setTitle("AI provider").setView(ScrollView(this).apply { addView(fields) })
             .setNegativeButton("Cancel",null).setPositiveButton("Connect",null).create()
+        fun selected()=providers[provider.selectedItemPosition.coerceIn(providers.indices)]
+        fun destination()=if(selected().id == "custom") endpoint.text.toString().trim() else selected().endpoint
+        fun credential()=key.text.toString().ifBlank { secrets.load(selected().id).orEmpty() }
+        fun showProvider() {
+            val profile=selected()
+            endpoint.visibility=if(profile.id == "custom") View.VISIBLE else View.GONE
+            endpoint.setText(if(profile.id == "custom") savedProvider.load(profile.id)?.endpoint.orEmpty() else profile.endpoint)
+            model.setText(savedProvider.load(profile.id)?.model.orEmpty())
+            key.text.clear()
+            key.hint=if(secrets.hasKey(profile.id)) "Saved key available · enter a new key to replace" else "${profile.label} API key"
+            remember.isChecked=secrets.hasKey(profile.id)
+            feedback.text=""
+        }
         fun validate(): Boolean {
-            val error=ProviderConfiguration.error(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString())
+            val error=ProviderConfiguration.error(destination(),model.text.toString().trim(),credential())
             if(error != null) { feedback.text=error; return false }
+            if(selected().needsKey && credential().isBlank()) { feedback.text="Add a ${selected().label} API key."; return false }
             return true
         }
         dialog.setOnDismissListener { providerProbe?.cancelPending(); providerDiscovery?.cancelPending(); providerProbe = null; providerDiscovery = null; key.text.clear() }
@@ -195,13 +212,21 @@ class MainActivity : Activity() {
             fields.requestFocus()
             dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
             val connect=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            provider.onItemSelectedListener=object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { showProvider() }
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            }
+            showProvider()
             discover.setOnClickListener {
-                val endpointValue=endpoint.text.toString().trim()
+                val endpointValue=destination()
                 if(ModelDiscovery.url(endpointValue) == null) {
                     feedback.text="This provider does not expose a standard /models URL. Enter its model ID manually."
                     return@setOnClickListener
                 }
-                val planner=RemotePlanner(endpointValue,model.text.toString().ifBlank { "discovery" },key.text.toString())
+                val profileId=selected().id
+                val activeKey=credential()
+                if(selected().needsKey && activeKey.isBlank()) { feedback.text="Add a ${selected().label} API key first."; return@setOnClickListener }
+                val planner=RemotePlanner(endpointValue,model.text.toString().ifBlank { "discovery" },activeKey)
                 providerDiscovery=planner
                 discover.isEnabled=false
                 feedback.text="Fetching model names…"
@@ -211,20 +236,42 @@ class MainActivity : Activity() {
                         if(isDestroyed || isFinishing || !dialog.isShowing) return@runOnUiThread
                         providerDiscovery=null
                         discover.isEnabled=true
+                        if(selected().id != profileId || destination() != endpointValue) return@runOnUiThread
                         result.fold({ names ->
                             if(names.isEmpty()) feedback.text="No model IDs returned. Enter a model ID manually."
-                            else AlertDialog.Builder(this).setTitle("Select a model")
-                                .setItems(names.toTypedArray()) { _,index -> model.setText(names[index]) }
-                                .setNegativeButton("Cancel",null).show()
+                            else {
+                                val results=ui.column(14)
+                                val search=ui.field("Search models (for example, flash or :free)")
+                                val matching=mutableListOf<String>()
+                                val choices=ArrayAdapter(this,android.R.layout.simple_list_item_1,matching)
+                                val list=ListView(this).apply { adapter=choices }
+                                ui.add(results,search)
+                                results.addView(list,LinearLayout.LayoutParams(-1,ui.dp(340)))
+                                val picker=AlertDialog.Builder(this).setTitle("Select a model")
+                                    .setView(results).setNegativeButton("Cancel",null).create()
+                                fun filterModels(query: String) {
+                                    matching.clear()
+                                    matching.addAll(names.asSequence().filter { it.contains(query,true) }.take(150).toList())
+                                    choices.notifyDataSetChanged()
+                                }
+                                search.addTextChangedListener(object : android.text.TextWatcher {
+                                    override fun beforeTextChanged(s: CharSequence?,start: Int,count: Int,after: Int) {}
+                                    override fun onTextChanged(s: CharSequence?,start: Int,before: Int,count: Int) { filterModels(s.orEmpty().toString()) }
+                                    override fun afterTextChanged(s: android.text.Editable?) {}
+                                })
+                                list.setOnItemClickListener { _,_,position,_ -> model.setText(matching[position]); picker.dismiss() }
+                                filterModels("")
+                                picker.show()
+                            }
                         }, { feedback.text=PlannerFailure.describe(it) })
                     }
                 }.start()
             }
             test.setOnClickListener {
                 if(!validate()) return@setOnClickListener
-                val planner=RemotePlanner(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString())
+                val planner=RemotePlanner(destination(),model.text.toString().trim(),credential())
                 providerProbe = planner
-                listOf(endpoint,model,key).forEach { it.isEnabled=false }
+                listOf(provider,endpoint,model,key).forEach { it.isEnabled=false }
                 connect.isEnabled=false; test.isEnabled=false
                 feedback.text="Testing provider…"
                 Thread {
@@ -234,7 +281,7 @@ class MainActivity : Activity() {
                         override fun resumeWith(result: Result<Boolean>) {
                             runOnUiThread {
                                 if(isDestroyed || isFinishing || !dialog.isShowing) return@runOnUiThread
-                                listOf(endpoint,model,key).forEach { it.isEnabled=true }
+                                listOf(provider,endpoint,model,key).forEach { it.isEnabled=true }
                                 connect.isEnabled=true; test.isEnabled=true
                                 feedback.text=result.fold(
                                     { if(it) "Connection successful. The model returned a valid Iris response." else "Provider responded, but the model did not return the expected Iris response." },
@@ -250,9 +297,14 @@ class MainActivity : Activity() {
                 if(service == null || !consent.isChecked) {
                     feedback.text="Activate Iris and approve screen sharing before connecting."
                 } else {
-                    service.configurePlanner(endpoint.text.toString().trim(),model.text.toString().trim(),key.text.toString(),shareApps.isChecked)
-                    if(remember.isChecked) savedProvider.save(endpoint.text.toString().trim(),model.text.toString().trim())
-                    else savedProvider.clear()
+                    val profile=selected()
+                    val activeKey=credential()
+                    if(remember.isChecked && activeKey.isNotBlank()) {
+                        val saved=runCatching { secrets.save(profile.id,activeKey) }
+                        if(saved.isFailure) { feedback.text="Could not securely save this key. Try again or turn off key saving."; return@setOnClickListener }
+                    } else if(!remember.isChecked) secrets.clear(profile.id)
+                    service.configurePlanner(destination(),model.text.toString().trim(),activeKey,shareApps.isChecked)
+                    savedProvider.save(profile.id,destination(),model.text.toString().trim())
                     dialog.dismiss(); refresh()
                 }
             }
@@ -262,7 +314,7 @@ class MainActivity : Activity() {
     private fun privacy() {
         val memorySettings=getSharedPreferences("iris_status",MODE_PRIVATE)
         val memoryLabel=if(memorySettings.getBoolean("remember_conversation",true)) "Turn off session conversation memory" else "Turn on session conversation memory"
-        val options=arrayOf("Disconnect AI provider","View local control report","Clear local control report","Forget saved endpoint and model","Clear conversation memory",memoryLabel)
+        val options=arrayOf("Disconnect AI provider","View local control report","Clear local control report","Forget saved providers and keys","Clear conversation memory",memoryLabel)
         AlertDialog.Builder(this).setTitle("Privacy & diagnostics")
             .setItems(options) { _,index ->
                 when(index) {
@@ -276,7 +328,7 @@ class MainActivity : Activity() {
                             }.show()
                     }
                     2 -> { getSharedPreferences("iris_status",MODE_PRIVATE).edit().remove("diagnostics").apply(); Toast.makeText(this,"Report cleared",Toast.LENGTH_SHORT).show() }
-                    3 -> { ProviderPreferences(this).clear(); Toast.makeText(this,"Saved provider fields cleared",Toast.LENGTH_SHORT).show() }
+                    3 -> { ProviderPreferences(this).clear(); ProviderSecrets(this).clearAll(); IrisService.instance?.disconnectPlanner(); Toast.makeText(this,"Saved providers and keys cleared",Toast.LENGTH_SHORT).show(); refresh() }
                     4 -> { IrisService.instance?.clearConversationMemory(); Toast.makeText(this,"Conversation memory cleared",Toast.LENGTH_SHORT).show() }
                     5 -> {
                         val enabled=!memorySettings.getBoolean("remember_conversation",true)
