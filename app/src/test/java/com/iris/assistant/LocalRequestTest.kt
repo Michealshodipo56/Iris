@@ -12,6 +12,13 @@ class LocalRequestTest {
         assertEquals(LocalRequest.Apps,LocalRequest.parse("Show installed apps"))
         assertEquals(LocalRequest.Stop,LocalRequest.parse("Cancel task"))
     }
+    @Test fun supportsOfflineNavigationAndHelp() {
+        assertEquals(LocalRequest.Scroll(true),LocalRequest.parse("Please scroll down."))
+        assertEquals(LocalRequest.Scroll(false),LocalRequest.parse("Scroll up"))
+        assertEquals(LocalRequest.CurrentApp,LocalRequest.parse("What app is open?"))
+        assertEquals(LocalRequest.Help,LocalRequest.parse("What can you do?"))
+        assertNull(LocalRequest.parse("Scroll down then click Send"))
+    }
     @Test fun leavesCompoundRequestsToPlanner() {
         assertNull(LocalRequest.parse("Open Gmail and send a message"))
         assertNull(LocalRequest.parse("Open Termux then run a command"))
