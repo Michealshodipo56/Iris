@@ -8,6 +8,14 @@ object ActionVerifier {
         if (after == null) return Result.UNKNOWN
         return when (action) {
             is TaskEngine.Action.Open -> if (expectedPackage != null && after.packageName == expectedPackage) Result.VERIFIED else Result.UNKNOWN
+            is TaskEngine.Action.Click -> {
+                val old = before?.elements?.getOrNull(action.index)
+                val current = after.elements.getOrNull(action.index)
+                if (before != null && before.packageName == after.packageName && before.windowId == after.windowId &&
+                    RoutinePolicy.allows(action,before) && old != null && current != null &&
+                    sameControl(old,current) && current.editable && current.focused &&
+                    old.textDigest == current.textDigest) Result.VERIFIED else Result.UNKNOWN
+            }
             is TaskEngine.Action.Type -> {
                 val old = before?.elements?.getOrNull(action.index)
                 val current = after.elements.getOrNull(action.index)
