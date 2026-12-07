@@ -1,6 +1,6 @@
 # Iris milestones
 
-Updated 2026-12-07. `[x]` means implemented in main; `[~]` means partial. CI evidence is separate from real provider and physical-device acceptance.
+Updated 2026-12-08. `[x]` means implemented in main; `[~]` means partial. CI evidence is separate from real provider and physical-device acceptance.
 
 | # | Deliverable and acceptance criterion | Dependencies | Implementation | Test evidence | Commits / PR | Remaining work |
 |---|---|---|---|---|---|---|
@@ -9,7 +9,7 @@ Updated 2026-12-07. `[x]` means implemented in main; `[~]` means partial. CI evi
 | 3 | Grounded offline app and screen navigation | 1 | [x] merged | PR #30 head passed; combined build/instrumentation run 47933034153 passed | PR #31 | Validate installed apps on physical phone |
 | 4 | General written conversation without a screen; bounded follow-up memory; clear/disable | 2 | [x] code merged | Unit and screenless engine integration tests passed in build run 47933034153 | PR #31 | Live compatible model conversation and follow-up acceptance |
 | 5 | Risk-based autonomy and consequential-action approval | 2, 4 | [~] grounded list scrolling and editable-field focusing run automatically; other actions reviewed | Policy tests in run 47933034153 and focus tests plus Android emulator in run 47935371624 passed | PRs #31–#32, merge `2a2b533` | Validate automatic focus across apps; expand other narrowly safe categories |
-| 6 | Multiple providers, model discovery, secure credentials and managed backend | 4 | [~] provider picker, per-provider model, opt-in encrypted key, custom endpoint and `/models` discovery implemented on `iris-provider-catalog` | Existing unit and synthetic emulator tests passed in run 47933034153; new branch CI pending | PR #31; new PR pending | Live model acceptance and managed backend |
+| 6 | Multiple providers, model discovery, secure credentials and managed backend | 4 | [~] provider picker, per-provider model, opt-in encrypted key, custom endpoint and `/models` discovery merged | Build, unit, lint, APK and Android 13 emulator passed in run 47943802552; no live provider test | PR #33, merge `70f945d` | Live model acceptance and managed backend |
 | 7 | Reliable complex multi-app tasks, recovery and outcome evidence | 4–6 | [~] bounded observe/act/verify engine | Deterministic tests passed; no live multi-app model acceptance | PR #31 | Real provider trials and failed-action recovery matrix |
 | 8 | Authorized file workflow and AI document tasks | 7 | [~] SAF text preview, edited copy and rotation lifecycle | Document emulator tests passed in run 47933034153 | PR #31 | Discovery, rename/move/share and end-to-end document/email flow |
 | 9 | Concurrent monitoring, permitted schedules and attention bell | 1, 7 | [~] bounded watches and bell | Existing unit tests passed | main | Concurrent/persistent watches, OEM battery acceptance |
