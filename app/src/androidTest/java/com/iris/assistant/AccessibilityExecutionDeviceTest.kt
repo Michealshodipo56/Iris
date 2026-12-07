@@ -49,7 +49,9 @@ class AccessibilityExecutionDeviceTest {
     }
 
     @Test fun realOverlayAndApprovedControlsAcrossApplications() {
-        val ui=instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        // Shell-only automation does not occupy the accessibility subsystem while Iris binds.
+        val ui=instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES or
+            UiAutomation.FLAG_DONT_USE_ACCESSIBILITY)
         val oldServices=shell(ui,"settings get secure enabled_accessibility_services")
         val oldEnabled=shell(ui,"settings get secure accessibility_enabled")
         val bell=CompanionPreferences(target)
@@ -86,7 +88,8 @@ class AccessibilityExecutionDeviceTest {
             target.startActivity(launch)
             waitFor("fixture observation") { main { controller.observe()?.let { it.packageName == fixture &&
                 it.elements.any { e -> e.label == "Iris fixture ready" } } == true } }
-            waitFor("companion overlay") { ui.windows.any { it.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY } }
+            val windowUi=instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+            waitFor("companion overlay") { windowUi.windows.any { it.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY } }
             screenshot(ui,"companion-over-fixture")
             val engine=TaskEngine(controller,launcher)
             main { engine.start("Change fixture status, enter sample text, open Settings and return") }
@@ -125,7 +128,7 @@ class AccessibilityExecutionDeviceTest {
                 assertEquals(TaskEngine.State.COMPLETED,engine.approve())
             }
             screenshot(ui,"verified-fixture-result")
-            val robot=ui.windows.filter { it.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
+            val robot=windowUi.windows.filter { it.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
                 .mapNotNull { it.root }.flatMap { root ->
                     val nodes=mutableListOf<AccessibilityNodeInfo>()
                     fun collect(node: AccessibilityNodeInfo) {
@@ -136,7 +139,7 @@ class AccessibilityExecutionDeviceTest {
                 }.firstOrNull { it.contentDescription?.contains("Open commands",true) == true }
             assertNotNull("Robot is an accessible command control",robot)
             assertTrue(robot!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            waitFor("expanded command panel") { ui.windows.mapNotNull { it.root }.any {
+            waitFor("expanded command panel") { windowUi.windows.mapNotNull { it.root }.any {
                 it.findAccessibilityNodeInfosByText("What can I do for you?").isNotEmpty()
             } }
             screenshot(ui,"expanded-command-panel")
