@@ -17,8 +17,12 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
     private var busy = false
     private var rejectedProposals = 0
     private val journal = TaskJournal()
+    private val memory = ConversationMemory()
+    private var memoryEnabled = true
     private var currentAction: TaskEngine.Action? = null
     private var taskResult: String? = null
+    fun clearMemory() = memory.clear()
+    fun setMemoryEnabled(enabled: Boolean) { memoryEnabled = enabled; if (!enabled) memory.clear() }
     fun progress(): String = "Task: " + engine.state.name + "\nVerified actions: " + journal.verifiedCount + " (limit: 40 attempts)\n" + journal.context() + (taskResult?.let { "\n\nAI result:\n" + it } ?: "")
     private var routine = false
     private var timeout: Runnable? = null
@@ -45,7 +49,8 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
         val token = generation
         val snapshot = engine.observe()
         val goal = engine.currentGoal()
-        val context = previous + "\nVerified action history (no screen content): " + journal.context()
+        val context = "Previous conversation (session only):\n" + (if (memoryEnabled) memory.context() else "disabled") +
+            "\nCurrent task feedback: " + previous + "\nVerified action history (no screen content): " + journal.context()
         busy = true
         worker.execute {
             if (closed || token != generation) return@execute
@@ -94,11 +99,12 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
     fun token(): Long = generation
     fun isCurrent(token: Long): Boolean = !closed && generation == token
     fun approvalDescription(action: TaskEngine.Action): String = engine.approvalDescription(action)
-    fun canAutoNavigate(action: TaskEngine.Action): Boolean = routine && engine.canAutoNavigate(action)
+    fun canAutoNavigate(action: TaskEngine.Action): Boolean = engine.canAutoNavigate(action)
     fun approve(): TaskEngine.State {
         val state = engine.approve()
         if (state == TaskEngine.State.COMPLETED && currentAction is TaskEngine.Action.Report) {
             taskResult = (currentAction as TaskEngine.Action.Report).message
+            if (memoryEnabled) memory.remember(engine.currentGoal(), taskResult.orEmpty())
         }
         if (state == TaskEngine.State.COMPLETED || state == TaskEngine.State.BLOCKED) {
             if (state == TaskEngine.State.BLOCKED) currentAction?.let { journal.outcome(it,false) }
@@ -119,6 +125,6 @@ class PlannerSession(private val engine: TaskEngine, private val planner: Planne
         if (engine.verified(success) == TaskEngine.State.RUNNING) request(if(wasWait) "Wait elapsed; inspect current screen. Task outcome is not established." else "Previous action verified")
         else if (engine.state == TaskEngine.State.BLOCKED) onError("Action verification failed")
     }
-    fun cancel() { generation++; busy = false; routine = false; currentAction = null; taskResult = null; timeout?.let { main.removeCallbacks(it) }; timeout = null; engine.cancel() }
-    fun close() { cancel(); closed = true; worker.shutdownNow() }
+    fun cancel() { generation++; (planner as? CancellablePlanner)?.cancelPending(); busy = false; routine = false; currentAction = null; taskResult = null; timeout?.let { main.removeCallbacks(it) }; timeout = null; engine.cancel() }
+    fun close() { cancel(); memory.clear(); closed = true; worker.shutdownNow() }
 }

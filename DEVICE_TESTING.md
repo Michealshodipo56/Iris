@@ -70,3 +70,8 @@ Choose a disposable UTF-8 text file, select Edit and save a copy, make a small c
 - Type a request, close the panel, and reopen it. The draft should remain without execution.
 - Clear the draft and verify Send is disabled. Send a valid request once; reopening the panel must not replay or retain it.
 - Lock the phone with an unsent draft, unlock, and reopen Iris. The draft must be empty.
+
+## Offline navigation
+- Without configuring an AI provider, open a scrollable app and ask Iris to scroll down. It should move only one uniquely identified supported list.
+- Try a screen with two eligible lists, or one with no available scrolling. Iris must report a blocker instead of guessing.
+- Ask what app is open and verify the displayed package. Ask help to view the local commands.

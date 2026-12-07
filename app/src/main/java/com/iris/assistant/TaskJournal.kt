@@ -11,13 +11,13 @@ class TaskJournal {
     fun describe(action: TaskEngine.Action): String = when (action) {
         is TaskEngine.Action.Open -> "open application"
         is TaskEngine.Action.Wait -> "wait " + action.seconds + " seconds"
-        is TaskEngine.Action.Click -> "click control"
-        is TaskEngine.Action.LongPress -> "long press control"
-        is TaskEngine.Action.SubmitEditor -> "submit editor"
-        is TaskEngine.Action.SelectAll -> "select all text"
-        is TaskEngine.Action.Type -> "enter text"
-        is TaskEngine.Action.Scroll -> if (action.forward) "scroll forward" else "scroll backward"
-        is TaskEngine.Action.Clipboard -> action.operation
+        is TaskEngine.Action.Click -> "click control #${action.index}"
+        is TaskEngine.Action.LongPress -> "long press control #${action.index}"
+        is TaskEngine.Action.SubmitEditor -> "submit editor #${action.index}"
+        is TaskEngine.Action.SelectAll -> "select text in control #${action.index}"
+        is TaskEngine.Action.Type -> "enter text in control #${action.index}"
+        is TaskEngine.Action.Scroll -> (if (action.forward) "scroll forward" else "scroll backward") + " in control #${action.index}"
+        is TaskEngine.Action.Clipboard -> action.operation + " in control #${action.index}"
         is TaskEngine.Action.Swipe -> "swipe " + action.direction
         TaskEngine.Action.Back -> "back"
         TaskEngine.Action.Home -> "home"

@@ -21,6 +21,7 @@ class ProposalPolicyTest {
     @Test fun missingScreenDoesNotAuthorizeDeviceInteraction() {
         assertNull(ProposalPolicy.rejection(TaskEngine.Action.Open("Calculator"),null))
         assertNull(ProposalPolicy.rejection(TaskEngine.Action.Blocked("No screen"),null))
+        assertNull(ProposalPolicy.rejection(TaskEngine.Action.Report("An API lets programs communicate"),null))
         assertNotNull(ProposalPolicy.rejection(TaskEngine.Action.Click(0),null))
         assertNotNull(ProposalPolicy.rejection(TaskEngine.Action.Home,null))
     }
