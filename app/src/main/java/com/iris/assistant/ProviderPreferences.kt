@@ -22,8 +22,11 @@ class ProviderPreferences(context: Context) {
     fun load(providerId: String): Fields? {
         val profile = ProviderCatalog.byId(providerId)
         if (profile.id != providerId) return null
-        val endpoint = if (providerId == "custom") prefs.getString("custom_endpoint", null) ?: return null else profile.endpoint
-        val model = prefs.getString("${providerId}_model", null) ?: return null
+        val endpoint = if (providerId == "custom")
+            prefs.getString("custom_endpoint", null) ?: prefs.getString("endpoint", null) ?: return null
+            else profile.endpoint
+        val model = prefs.getString("${providerId}_model", null)
+            ?: if (providerId == "custom") prefs.getString("model", null) ?: return null else return null
         return Fields(endpoint, model).takeIf { ProviderConfiguration.error(it.endpoint, it.model, "") == null }
     }
     fun save(providerId: String, endpoint: String, model: String) {
