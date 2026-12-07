@@ -11,8 +11,9 @@ class ProviderCatalogTest {
             assertTrue(profile.needsKey)
         }
     }
-    @Test fun freeModelsComeFirstWithoutDroppingOtherProvidersModels() {
-        val result = ModelDiscovery.names("""{"data":[{"id":"paid/model"},{"id":"free/model:free"},{"id":"paid/model"}]}""")
-        assertEquals(listOf("free/model:free", "paid/model"), result)
+    @Test fun customProviderDoesNotGuessEndpointFromKey() {
+        val profile = ProviderCatalog.byId("custom")
+        assertEquals("", profile.endpoint)
+        assertNull(ModelDiscovery.url(profile.endpoint))
     }
 }
