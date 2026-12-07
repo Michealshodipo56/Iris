@@ -52,4 +52,14 @@ class ActionVerifierTest {
         assertEquals(ActionVerifier.Result.UNKNOWN,ActionVerifier.verify(TaskEngine.Action.Click(0),snapshot(),snapshot(label="new")))
         assertEquals(ActionVerifier.Result.UNKNOWN,ActionVerifier.verify(TaskEngine.Action.Swipe("up"),snapshot(),snapshot(label="new")))
     }
+    @Test fun focusingEditableFieldIsTheOnlyAutomaticallyVerifiedClick() {
+        val before = snapshot(label="draft")
+        val focused = before.copy(elements=listOf(before.elements[0].copy(focused=true)))
+        val click = TaskEngine.Action.Click(0)
+        assertEquals(true,RoutinePolicy.allows(click,before))
+        assertEquals(ActionVerifier.Result.VERIFIED,ActionVerifier.verify(click,before,focused))
+        assertEquals(ActionVerifier.Result.UNKNOWN,ActionVerifier.verify(click,before,focused.copy(windowId=2)))
+        assertEquals(ActionVerifier.Result.UNKNOWN,ActionVerifier.verify(click,before,focused.copy(elements=listOf(focused.elements[0].copy(textDigest="changed")))))
+        assertEquals(false,RoutinePolicy.allows(click,focused))
+    }
 }
