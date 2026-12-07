@@ -32,7 +32,7 @@ class RemotePlanner(private val endpoint: String, private val model: String, pri
                 while (true) {
                     val count = reader.read(buffer)
                     if (count < 0) break
-                    require(out.length + count <= 65536) { "Model list too large" }
+                    require(out.length + count <= 8_388_608) { "Model list too large" }
                     out.append(buffer,0,count)
                 }
                 out.toString()

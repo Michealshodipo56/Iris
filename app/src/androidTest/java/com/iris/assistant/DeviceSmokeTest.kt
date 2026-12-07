@@ -55,7 +55,7 @@ class DeviceSmokeTest {
     @Test fun providerConfigurationCanBeCancelled() {
         ActivityScenario.launch(MainActivity::class.java).use {
             onView(withText("Configure AI provider")).perform(scrollTo(),click())
-            onView(withHint("HTTPS chat completions endpoint")).check(matches(isDisplayed()))
+            onView(withHint("Custom HTTPS chat completions endpoint")).check(matches(isDisplayed()))
             onView(withText("Cancel")).perform(click())
             onView(withText("Configure AI provider")).perform(scrollTo()).check(matches(isDisplayed()))
         }

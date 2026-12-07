@@ -15,12 +15,12 @@ object ModelDiscovery {
             path.removeSuffix("/chat/completions") + "/models", null, null).toString()
     }
     fun names(response: String): List<String> {
-        require(response.length <= 65536)
+        require(response.length <= 8_388_608)
         val data = JSONObject(response).getJSONArray("data")
-        return (0 until minOf(data.length(),100)).mapNotNull { i ->
+        return (0 until minOf(data.length(),2000)).mapNotNull { i ->
             data.optJSONObject(i)?.optString("id")?.takeIf {
                 it.isNotBlank() && it.length <= 200 && it.none { character -> character.isISOControl() }
             }
-        }.distinct().sorted()
+        }.distinct().sortedWith(compareBy<String> { !it.endsWith(":free") }.thenBy { it })
     }
 }
