@@ -1,5 +1,8 @@
 name: Android CI
 on: [push, pull_request, workflow_dispatch]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -95,7 +98,20 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
+            gradle --no-daemon assembleDebug
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell input keyevent 224
+            adb shell wm dismiss-keyguard
+            adb shell input keyevent 82
+            adb shell am start -W -n com.iris.assistant/.MainActivity
+            adb shell appops set com.iris.assistant ACCESS_RESTRICTED_SETTINGS allow
+            adb shell settings put secure accessibility_enabled 1
+            adb shell settings put secure enabled_accessibility_services com.iris.assistant/com.iris.assistant.IrisService
+            adb shell dumpsys accessibility | grep -E 'Bound services|Enabled services|Ui Automation' || true
+            adb shell dumpsys accessibility | grep -Fq 'Bound services:{Service[label=Iris assistant' || { echo 'Iris accessibility service did not bind on the emulator'; exit 1; }
             gradle --no-daemon connectedDebugAndroidTest
+            mkdir -p app/build/ui-previews
+            adb shell test -d /data/local/tmp/iris-ui-previews && adb pull /data/local/tmp/iris-ui-previews/. app/build/ui-previews/ || echo 'No optional cross-app screenshots from the skipped test'
             mkdir -p app/build/ui-previews
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell input keyevent 224

@@ -21,6 +21,7 @@ class TaskJournalTest {
         assertEquals(15,journal.verifiedCount)
         assertEquals(12,journal.context().split("; ").size)
         assertFalse(journal.context().contains("private text"))
+        assertTrue(journal.context().contains("control #0"))
         journal.reset()
         assertEquals(0,journal.verifiedCount)
         assertEquals("",journal.context())

@@ -114,4 +114,14 @@ class TaskEngineIntegrationTest {
         assertEquals(TaskEngine.State.BLOCKED,engine.approve())
         assertEquals(listOf("click"),device.calls)
     }
+    @Test fun generalQuestionCompletesWithoutForegroundScreenOrDeviceAction() {
+        val device = FakeDevice().apply { snapshot=null }
+        val engine = TaskEngine(device,device)
+        engine.start("Explain an API")
+        val answer = TaskEngine.Action.Report("An API lets software communicate.")
+        assertNull(ProposalPolicy.rejection(answer,engine.observe()))
+        assertEquals(TaskEngine.State.AWAITING_CONFIRMATION,engine.propose(answer,engine.observe()))
+        assertEquals(TaskEngine.State.COMPLETED,engine.approve())
+        assertTrue(device.calls.isEmpty())
+    }
 }

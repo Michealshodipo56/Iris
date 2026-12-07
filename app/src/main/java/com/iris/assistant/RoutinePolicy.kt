@@ -1,6 +1,6 @@
 package com.iris.assistant
 
-/** No automatic clicks, edits, clipboard actions, gestures or submissions. */
+/** Only grounded, snapshot-bound scrolling in recognized containers runs without approval. */
 object RoutinePolicy {
     private val containers = setOf("ScrollView","HorizontalScrollView","RecyclerView","ListView","GridView","NestedScrollView")
     fun allows(action: TaskEngine.Action, snapshot: ScreenController.Snapshot?): Boolean {

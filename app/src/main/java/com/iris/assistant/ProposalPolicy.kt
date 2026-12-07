@@ -3,7 +3,8 @@ package com.iris.assistant
 /** Checks model proposals before presenting an approval; never dispatches actions. */
 object ProposalPolicy {
     fun rejection(action: TaskEngine.Action, screen: ScreenController.Snapshot?): String? {
-        if (action is TaskEngine.Action.Open || action is TaskEngine.Action.Blocked) return null
+        if (action is TaskEngine.Action.Open || action is TaskEngine.Action.Blocked ||
+            action is TaskEngine.Action.Report || action == TaskEngine.Action.Finish) return null
         if (screen == null) return "No usable screen observation"
         fun element(index: Int) = screen.elements.getOrNull(index)?.takeIf { it.index == index }
         val supported = when(action) {

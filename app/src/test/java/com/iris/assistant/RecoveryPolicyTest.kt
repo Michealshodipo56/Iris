@@ -15,6 +15,12 @@ class RecoveryPolicyTest {
         assertEquals(RecoveryPolicy.Decision.BLOCK, RecoveryPolicy.decide(action,screen,null,0))
         assertEquals(RecoveryPolicy.Decision.BLOCK, RecoveryPolicy.decide(action,null,screen,0))
     }
+    @Test fun conversationalAnswerDoesNotRequireAnObservedWindow() {
+        assertEquals(RecoveryPolicy.Decision.PROCEED,
+            RecoveryPolicy.decide(TaskEngine.Action.Report("Hello"),null,null,0))
+        assertEquals(RecoveryPolicy.Decision.BLOCK,
+            RecoveryPolicy.decide(TaskEngine.Action.Finish,null,null,0))
+    }
     @Test fun recoveryBudgetIsBounded() {
         assertEquals(RecoveryPolicy.Decision.REPLAN, RecoveryPolicy.decide(action,screen,screen.copy(windowId=2),2))
         assertEquals(RecoveryPolicy.Decision.BLOCK, RecoveryPolicy.decide(action,screen,screen.copy(windowId=2),3))
