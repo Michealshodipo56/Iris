@@ -111,7 +111,9 @@ jobs:
             adb shell dumpsys accessibility | grep -Fq 'Bound services:{Service[label=Iris assistant' || { echo 'Iris accessibility service did not bind on the emulator'; exit 1; }
             gradle --no-daemon connectedDebugAndroidTest
             mkdir -p app/build/ui-previews
-            adb pull /data/local/tmp/iris-ui-previews/. app/build/ui-previews/
+            if adb shell test -d /data/local/tmp/iris-ui-previews; then
+              adb pull /data/local/tmp/iris-ui-previews/. app/build/ui-previews/
+            fi
             mkdir -p app/build/ui-previews
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell input keyevent 224
