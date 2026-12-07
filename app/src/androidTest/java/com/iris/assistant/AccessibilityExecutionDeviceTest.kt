@@ -61,12 +61,10 @@ class AccessibilityExecutionDeviceTest {
             val restricted=shell(ui,"appops set ${target.packageName} ACCESS_RESTRICTED_SETTINGS allow")
             assertFalse("Cannot allow emulator test accessibility: $restricted",restricted.contains("Error",true))
             val previous=if(oldServices == "null") emptyList() else oldServices.split(':').filter { it.isNotBlank() }
-            // A fresh settings transition is needed if a previous test left the service listed.
-            val withoutIris=previous.filterNot { it == component }
-            if (withoutIris != previous) shell(ui,"settings put secure enabled_accessibility_services '"+withoutIris.joinToString(":")+"'")
-            val services=withoutIris + component
+            val services=previous.filterNot { it == component } + component
             require(services.all { it.matches(Regex("[A-Za-z0-9_./]+")) })
-            shell(ui,"settings put secure enabled_accessibility_services '"+services.distinct().joinToString(":")+"'")
+            if (previous != services || main { IrisService.instance == null })
+                shell(ui,"settings put secure enabled_accessibility_services '"+services.joinToString(":")+"'")
             shell(ui,"settings put secure accessibility_enabled 1")
             try { waitFor("Iris accessibility service") { main { IrisService.instance != null } } }
             catch (error: AssertionError) {
