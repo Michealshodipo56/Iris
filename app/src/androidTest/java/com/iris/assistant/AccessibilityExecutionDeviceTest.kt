@@ -57,6 +57,9 @@ class AccessibilityExecutionDeviceTest {
         val component=ComponentName(target,IrisService::class.java).flattenToString()
         try {
             bell.bellEnabled=false
+            // Android 13 restricts accessibility for sideloaded APKs. Grant this only in the disposable emulator test.
+            val restricted=shell(ui,"appops set ${target.packageName} ACCESS_RESTRICTED_SETTINGS allow")
+            assertFalse("Cannot allow emulator test accessibility: $restricted",restricted.contains("Error",true))
             val previous=if(oldServices == "null") emptyList() else oldServices.split(':').filter { it.isNotBlank() }
             // A fresh settings transition is needed if a previous test left the service listed.
             val withoutIris=previous.filterNot { it == component }
@@ -65,7 +68,12 @@ class AccessibilityExecutionDeviceTest {
             require(services.all { it.matches(Regex("[A-Za-z0-9_./]+")) })
             shell(ui,"settings put secure enabled_accessibility_services '"+services.distinct().joinToString(":")+"'")
             shell(ui,"settings put secure accessibility_enabled 1")
-            waitFor("Iris accessibility service") { main { IrisService.instance != null } }
+            try { waitFor("Iris accessibility service") { main { IrisService.instance != null } } }
+            catch (error: AssertionError) {
+                fail("${error.message}; enabled=${shell(ui,"settings get secure enabled_accessibility_services")}; " +
+                    "appop=${shell(ui,"appops get ${target.packageName} ACCESS_RESTRICTED_SETTINGS")}; " +
+                    "accessibility=${shell(ui,"dumpsys accessibility | tail -n 30").take(2500)}")
+            }
             val service=main { IrisService.instance!! }
             val controller=ScreenController(service)
             val launcher=AppLauncher(target)
