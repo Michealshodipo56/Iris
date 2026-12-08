@@ -399,7 +399,15 @@ class MainActivity : Activity() {
                             }.show()
                     }
                     2 -> { getSharedPreferences("iris_status",MODE_PRIVATE).edit().remove("diagnostics").apply(); Toast.makeText(this,"Report cleared",Toast.LENGTH_SHORT).show() }
-                    3 -> { ProviderPreferences(this).clear(); ProviderSecrets(this).clearAll(); IrisService.instance?.disconnectPlanner(); Toast.makeText(this,"Saved providers and keys cleared",Toast.LENGTH_SHORT).show(); refresh() }
+                    3 -> {
+                        val wake=WakeConfig(this)
+                        wake.enabled=false
+                        stopService(Intent(this,WakeWordService::class.java))
+                        wake.clearModels(this); wake.state="Off"
+                        ProviderPreferences(this).clear(); ProviderSecrets(this).clearAll()
+                        IrisService.instance?.disconnectPlanner()
+                        Toast.makeText(this,"Saved providers, keys and wake models cleared",Toast.LENGTH_SHORT).show(); refresh()
+                    }
                     4 -> { IrisService.instance?.clearConversationMemory(); Toast.makeText(this,"Conversation memory cleared",Toast.LENGTH_SHORT).show() }
                     5 -> {
                         val enabled=!memorySettings.getBoolean("remember_conversation",true)

@@ -14,6 +14,7 @@ class WakeConfigDeviceTest {
         config.enabled=false
         config.phrase="Hey Iris"
         val original=config.modelFile(context)
+        original.writeText("test model")
         try {
             assertFalse(config.enabled)
             assertEquals("Hey Iris",config.phrase)
@@ -21,6 +22,8 @@ class WakeConfigDeviceTest {
             assertNotEquals(original,WakeConfig(context).modelFile(context))
             assertFalse(WakeConfig.valid("Hey Iris; delete files"))
             assertFalse(WakeConfig.valid(" "))
+            config.clearModels(context)
+            assertFalse(original.exists())
         } finally { config.phrase="Hey Iris"; config.enabled=false }
     }
 }

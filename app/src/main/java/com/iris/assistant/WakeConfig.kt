@@ -20,6 +20,9 @@ class WakeConfig(context: Context) {
         val suffix = digest.take(12).joinToString("") { "%02x".format(it.toInt() and 255) }
         return java.io.File(context.filesDir, "wake_$suffix.ppn")
     }
+    fun clearModels(context: Context) {
+        context.filesDir.listFiles()?.filter { it.name.matches(Regex("wake_[0-9a-f]{24}\\.ppn")) }?.forEach { it.delete() }
+    }
     companion object {
         const val DEFAULT = "Hey Iris"
         fun valid(value: String): Boolean = value.trim().length in 4..40 &&
