@@ -24,7 +24,7 @@ class ProviderSecrets(context: Context) {
         return generator.generateKey()
     }
     fun save(providerId: String, secret: String) {
-        require(ProviderCatalog.profiles.any { it.id == providerId })
+        require(ProviderCatalog.profiles.any { it.id == providerId } || providerId == "wake")
         require(secret.isNotBlank() && secret.length <= 8192 && secret.none { it.isISOControl() })
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
