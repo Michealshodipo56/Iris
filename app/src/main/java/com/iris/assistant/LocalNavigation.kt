@@ -10,6 +10,7 @@ object LocalNavigation {
         Available without an AI provider:
         Open / go to [app name] — launch an installed app
         Close / leave [app name] — return home if that app is visible (cannot force-stop it)
+        Hey Iris, close — turn off the Iris companion and wake listening
         Show installed apps — list available apps
         What app is open — identify the current app
         Go home / Go back — navigate
