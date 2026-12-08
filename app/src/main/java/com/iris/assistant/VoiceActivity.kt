@@ -50,6 +50,7 @@ class VoiceActivity : Activity() {
     }
     override fun onDestroy() {
         if(isFinishing && !submitted && ::requestId.isInitialized) IrisService.instance?.cancelVoice(requestId)
+        if(isFinishing) WakeWordService.resume()
         super.onDestroy()
     }
     private fun listen() {

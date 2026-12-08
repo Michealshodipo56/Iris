@@ -15,6 +15,7 @@ Updated 2026-12-08. `[x]` means implemented in main; `[~]` means partial. CI evi
 | 9 | Concurrent monitoring, permitted schedules and attention bell | 1, 7 | [~] bounded watches and bell | Existing unit tests passed | main | Concurrent/persistent watches, OEM battery acceptance |
 | 10 | Stable signing, release and physical-device acceptance | 1–9 | [~] signing workflow exists | CI produced development-only APK; physical testing not performed | main | Owner signing key, update continuity and itel Android 13 trials |
 | 11 | Offline natural navigation and voice handoff | 1, 3 | [~] simple phrasing, foreground close and direct voice launch merged | Build, unit, lint and Android 13 emulator passed in run 48021152211; no physical phone test | PR #35, merge `0e4b9f9` | Verify speech provider behavior on itel phone and model-backed compound tasks |
+| 12 | Configurable hands-free wake phrase | 1, 11 | [~] opt-in microphone foreground service and on-device phrase model in progress | CI and real wake detection pending | PR pending | User-provided Picovoice key, physical latency/false-positive and battery acceptance |
 
 ## Evidence and limitations
 

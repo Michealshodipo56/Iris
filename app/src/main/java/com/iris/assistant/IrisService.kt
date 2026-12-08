@@ -146,6 +146,8 @@ class IrisService : AccessibilityService() {
     fun clearConversationMemory() { plannerSession?.clearMemory(); status("Conversation memory cleared") }
     fun setConversationMemoryEnabled(enabled: Boolean) { plannerSession?.setMemoryEnabled(enabled) }
     fun deactivate() {
+        WakeConfig(this).enabled = false
+        stopService(android.content.Intent(this,WakeWordService::class.java))
         cancelAll()
         disconnectPlanner()
         companionOverlay?.clearDraft()
@@ -395,6 +397,7 @@ class IrisService : AccessibilityService() {
         handler.postDelayed({ if (instance === this && commandFence.isCurrent(token) && deviceAvailable()) submitCommand(command) },250L)
     }
     private fun beginVoice() {
+        WakeWordService.pause()
         cancelAll()
         val token = commandFence.advance()
         if(instance !== this || !commandFence.isCurrent(token) || !deviceAvailable()) return
@@ -407,8 +410,10 @@ class IrisService : AccessibilityService() {
             voiceRequests.cancel(request.id)
             localResult = "Voice screen could not open. Type your request in the companion instead."
             status("Speech input unavailable"); companionOverlay?.openPanel()
+            WakeWordService.resume()
         }
     }
+    fun startVoiceFromWake() { if(deviceAvailable()) beginVoice() }
     fun cancelVoice(id: String) { voiceRequests.cancel(id) }
     fun submitVoice(id: String,command: String): Boolean {
         if(!deviceAvailable() || command.isBlank() || command.length > 10000) return false
@@ -461,7 +466,7 @@ class IrisService : AccessibilityService() {
         if (started && event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName?.toString() != "com.openai.chatgpt") stop("Window changed")
     }
     override fun onInterrupt() { cancelAll(); status("Interrupted") }
-    override fun onDestroy() { voiceRequests.clear(); commandFence.advance(); if (receiverRegistered) { unregisterReceiver(screenOffReceiver); receiverRegistered = false }; handler.removeCallbacksAndMessages(null); stopMonitoring(); plannerSession?.close(); plannerSession = null; companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
+    override fun onDestroy() { WakeConfig(this).enabled = false; stopService(android.content.Intent(this,WakeWordService::class.java)); voiceRequests.clear(); commandFence.advance(); if (receiverRegistered) { unregisterReceiver(screenOffReceiver); receiverRegistered = false }; handler.removeCallbacksAndMessages(null); stopMonitoring(); plannerSession?.close(); plannerSession = null; companionOverlay?.hide(); companionOverlay = null; stop("Service ended"); bell.stop(); instance = null; super.onDestroy() }
     fun armDiagnostics() {
         cancelAll()
         if (!deviceAvailable()) return

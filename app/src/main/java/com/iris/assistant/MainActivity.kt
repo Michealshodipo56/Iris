@@ -18,6 +18,7 @@ class MainActivity : Activity() {
     private lateinit var activation: Button
     private lateinit var appearanceLabel: TextView
     private lateinit var bellLabel: TextView
+    private lateinit var wakeLabel: TextView
     private val companionPreferences by lazy { CompanionPreferences(this) }
     private var providerProbe: RemotePlanner? = null
     private var providerDiscovery: RemotePlanner? = null
@@ -38,6 +39,9 @@ class MainActivity : Activity() {
         providerLabel.text = if(service?.hasPlanner() == true) "Configured for this session" else "Not configured · Connect an AI model"
         appearanceLabel.text = "${companionPreferences.sizeDp} dp · " + if(companionPreferences.animate) "Animated" else "Reduced motion"
         bellLabel.text = if(companionPreferences.bellEnabled) "Enabled · Manage completion sound" else "Muted · Visual updates only"
+        val wake=WakeConfig(this)
+        if(wake.enabled && !WakeWordService.running() && wake.state.startsWith("Listening")) { wake.enabled=false; wake.state="Stopped by Android · tap to restart" }
+        wakeLabel.text = wake.state
         val listeners = Settings.Secure.getString(contentResolver,"enabled_notification_listeners").orEmpty()
         notificationLabel.text = if(listeners.split(':').any { android.content.ComponentName.unflattenFromString(it)?.packageName == packageName })
             "Notification access enabled" else "Optional · Not enabled"
@@ -98,6 +102,7 @@ class MainActivity : Activity() {
         providerLabel=setting(root,"Configure AI provider","") { configureProvider() }
         section(root,"COMPANION")
         appearanceLabel=setting(root,"Appearance & position","") { configureAppearance() }
+        wakeLabel=setting(root,"Wake phrase","") { configureWake() }
         section(root,"PERMISSIONS & ALERTS")
         setting(root,"Accessibility","Manage the companion's screen access") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         notificationLabel=setting(root,"Notification access","") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
@@ -136,6 +141,72 @@ class MainActivity : Activity() {
                 IrisService.instance?.refreshCompanionAppearance()
                 refresh()
             }.show()
+    }
+    private fun configureWake() {
+        val config=WakeConfig(this)
+        val secrets=ProviderSecrets(this)
+        val content=ui.column(18)
+        val phrase=ui.field("Wake phrase").apply { setText(config.phrase); filters=arrayOf(android.text.InputFilter.LengthFilter(40)) }
+        val key=ui.field("Picovoice detector access key",true).apply {
+            isSaveEnabled=false
+            hint=if(secrets.hasKey("wake")) "Saved detector key available" else "Picovoice detector access key"
+        }
+        ui.add(content,ui.text("Say '${config.phrase}' to open voice input. This needs a separate Picovoice detector key and one-time phrase model training. Wake audio is analyzed on this phone. An ongoing microphone notification stays visible until you stop listening.",13f,ui.muted))
+        ui.add(content,phrase,12)
+        ui.add(content,key,12)
+        ui.add(content,ui.text("Continuous listening can use battery. It will not start automatically after a restart; turn it on while Iris is visible. The microphone tap remains available without a detector key.",12f,ui.muted),12)
+        val dialog=AlertDialog.Builder(this).setTitle("Wake phrase")
+            .setView(content).setNegativeButton("Cancel",null)
+            .setNeutralButton("Stop listening") { _,_ ->
+                config.enabled=false
+                stopService(Intent(this,WakeWordService::class.java))
+                config.state="Off"; refresh()
+            }.setPositiveButton("Start listening",null).create()
+        dialog.setOnDismissListener { key.text.clear() }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if(WakeWordService.running()) { Toast.makeText(this,"Stop listening before changing the wake phrase",Toast.LENGTH_LONG).show(); return@setOnClickListener }
+                val requested=phrase.text.toString().trim()
+                if(!WakeConfig.valid(requested)) { phrase.error="Enter 4–40 letters for the wake phrase"; return@setOnClickListener }
+                val supplied=key.text.toString().trim()
+                if(supplied.isBlank() && secrets.load("wake").isNullOrBlank()) {
+                    key.error="Add a Picovoice detector access key"; return@setOnClickListener
+                }
+                if(supplied.isNotBlank() && runCatching { secrets.save("wake",supplied) }.isFailure) {
+                    key.error="Could not securely save detector key"; return@setOnClickListener
+                }
+                config.phrase=requested
+                if(IrisService.instance == null) {
+                    Toast.makeText(this,"Activate Iris accessibility first",Toast.LENGTH_LONG).show(); return@setOnClickListener
+                }
+                dialog.dismiss()
+                if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                    android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    val needed=mutableListOf<String>()
+                    if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) needed.add(android.Manifest.permission.RECORD_AUDIO)
+                    if(android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) needed.add(android.Manifest.permission.POST_NOTIFICATIONS)
+                    requestPermissions(needed.toTypedArray(),821)
+                } else startWakeListening()
+            }
+        }
+        dialog.show()
+    }
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode == 821) {
+            val mic=checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val notification=android.os.Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if(mic && notification) startWakeListening()
+            else Toast.makeText(this,"Allow microphone and notification permissions to start wake listening",Toast.LENGTH_LONG).show()
+        }
+    }
+    private fun startWakeListening() {
+        val config=WakeConfig(this)
+        config.enabled=true
+        config.state="Preparing ${config.phrase}"
+        runCatching { startForegroundService(Intent(this,WakeWordService::class.java).setAction(WakeWordService.START)) }
+            .onFailure { config.enabled=false; config.state="Wake listening could not start"; Toast.makeText(this,config.state,Toast.LENGTH_LONG).show() }
+        refresh()
     }
     private fun configureBell() {
         val content=ui.column(18)
