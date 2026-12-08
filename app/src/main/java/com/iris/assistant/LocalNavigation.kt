@@ -8,7 +8,8 @@ object LocalNavigation {
     }
     val help = """
         Available without an AI provider:
-        Open [app name] — launch an installed app
+        Open / go to [app name] — launch an installed app
+        Close / leave [app name] — return home if that app is visible (cannot force-stop it)
         Show installed apps — list available apps
         What app is open — identify the current app
         Go home / Go back — navigate

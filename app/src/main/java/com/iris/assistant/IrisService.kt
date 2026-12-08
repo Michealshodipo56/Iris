@@ -240,6 +240,20 @@ class IrisService : AccessibilityService() {
                 }
                 handler.postDelayed({ verify(1) },700L)
             }
+            is LocalRequest.Close -> {
+                val target = launcher.resolve(request.name)
+                val current = ScreenController(this).observe()?.packageName
+                when {
+                    target == null -> { status("App not found: ${request.name}"); bell.ring() }
+                    current == null -> { status("Visible app could not be verified"); bell.ring() }
+                    current != target -> {
+                        localResult = "${request.name} is not the visible app. Iris cannot force-stop another app."
+                        status("App is not currently visible"); companionOverlay?.openPanel()
+                    }
+                    ScreenController(this).home() -> status("Left ${request.name} for the home screen")
+                    else -> { status("Home navigation unavailable"); bell.ring() }
+                }
+            }
             LocalRequest.Home -> {
                 if (ScreenController(this).home()) status("Returned to home screen")
                 else { status("Home navigation unavailable"); bell.ring() }
@@ -369,7 +383,11 @@ class IrisService : AccessibilityService() {
                 plannerSession?.start(command)
             }
             local is LocalRequest.Open -> { status("App not found or name is ambiguous. Say show installed apps."); bell.ring() }
-            else -> { status("Connect an AI provider in Iris settings for complex requests"); bell.ring() }
+            else -> {
+                localResult = "I understood your request, but multi-step screen tasks need an AI model. You can still ask me to open or leave an app, navigate home or back, scroll a supported list, inspect the screen, or monitor an exact label."
+                status("AI model needed for multi-step task")
+                companionOverlay?.openPanel()
+            }
         }
     }
     private fun submitAfterCollapse(command: String) {
@@ -379,18 +397,17 @@ class IrisService : AccessibilityService() {
     private fun beginVoice() {
         cancelAll()
         val token = commandFence.advance()
-        handler.postDelayed({
-            if(instance !== this || !commandFence.isCurrent(token) || !deviceAvailable()) return@postDelayed
-            val request = voiceRequests.begin(token,ScreenController(this).observe())
-            runCatching {
-                startActivity(android.content.Intent(this,VoiceActivity::class.java)
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    .putExtra("voice_request_id",request.id))
-            }.onFailure {
-                voiceRequests.cancel(request.id)
-                status("Speech input unavailable"); bell.ring()
-            }
-        },250L)
+        if(instance !== this || !commandFence.isCurrent(token) || !deviceAvailable()) return
+        val request = voiceRequests.begin(token,ScreenController(this).observe())
+        runCatching {
+            startActivity(android.content.Intent(this,VoiceActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra("voice_request_id",request.id))
+        }.onFailure {
+            voiceRequests.cancel(request.id)
+            localResult = "Voice screen could not open. Type your request in the companion instead."
+            status("Speech input unavailable"); companionOverlay?.openPanel()
+        }
     }
     fun cancelVoice(id: String) { voiceRequests.cancel(id) }
     fun submitVoice(id: String,command: String): Boolean {
