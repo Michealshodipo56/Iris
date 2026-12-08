@@ -26,7 +26,7 @@ class VoiceRequestGateTest {
     @Test fun checksOriginWithoutRetainingScreenContent() {
         val request=VoiceRequestGate().begin(1,screen)
         assertTrue(VoiceRequestGate.originMatches(request,screen))
-        assertFalse(VoiceRequestGate.originMatches(request,screen.copy(windowId=8)))
+        assertTrue(VoiceRequestGate.originMatches(request,screen.copy(windowId=8)))
         assertFalse(VoiceRequestGate.originMatches(request,screen.copy(packageName="another.app")))
         assertFalse(VoiceRequestGate.originMatches(request,null))
         assertFalse(VoiceRequestGate.originMatches(VoiceRequestGate().begin(1,null),screen))

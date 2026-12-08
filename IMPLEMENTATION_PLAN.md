@@ -1,6 +1,6 @@
 # Iris implementation plan
 
-Updated 2026-12-07. Source of truth is executable code plus CI/device evidence, not a proposed feature list. Work is organized by dependency; each numbered item may be assigned independently once prerequisites are met.
+Updated 2026-12-08. Source of truth is executable code plus CI/device evidence, not a proposed feature list. Work is organized by dependency; each numbered item may be assigned independently once prerequisites are met.
 
 ## Current architecture and constraints
 
@@ -20,6 +20,8 @@ The user does not yet have an established platform-managed inference backend. Pr
 7. **File and document workflow.** Expand SAF-selected text handling into explicit user-authorized discover/read/create/edit/rename/move/share flows, with conflict handling and review of final writes. Acceptance: cross-app document summary and email draft can be prepared without unauthorized storage access or sending. Status: selected UTF-8 preview and edited copy; no general autonomous file workflow.
 8. **Monitoring and scheduling.** Support distinct bounded watches for notifications/downloads with persistent state only where Android permits; handle multiple sessions and attention bell. Acceptance: completion, timeout and blocker are distinguishable; survives supported process lifecycle; battery impact measured. Status: screen/notification channels and bell exist; limited concurrency and no guaranteed scheduling.
 9. **Release and device acceptance.** Validate real provider conversations, cross-app tasks, physical Android 13 behavior, update signing continuity, privacy and battery. Acceptance: recorded test matrix, reproducible signed update with owner-configured key, no claim of physical testing without evidence. Status: signing workflow present; stable signing secrets and physical tests unconfirmed.
+
+10. **Offline request and voice reliability.** Accept common conversational phrasing for safe single-step navigation, distinguish leaving the foreground app from force-stopping it, launch voice review directly from the user's tap, and make recognition cancellation recoverable. Acceptance: natural open/close variants remain single-step; compound instructions still reach the model planner; canceled recognition leaves an editable request; no unsupported task is presented as executed. Status: implementation in `iris-offline-voice-navigation`; CI and physical phone validation pending.
 
 ## Execution order and evidence
 

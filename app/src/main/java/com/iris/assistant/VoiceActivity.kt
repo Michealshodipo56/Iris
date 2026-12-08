@@ -57,7 +57,7 @@ class VoiceActivity : Activity() {
         listening=true
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT,"Speak your request to Iris")
         runCatching { startActivityForResult(intent,42) }.onFailure {
             listening=false
             Toast.makeText(this,"Speech recognition unavailable; type your command instead.",Toast.LENGTH_LONG).show()
@@ -68,6 +68,8 @@ class VoiceActivity : Activity() {
         if(requestCode == 42) listening=false
         if (requestCode == 42 && resultCode == RESULT_OK) {
             data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { input.setText(it) }
+        } else if(requestCode == 42 && !isFinishing) {
+            Toast.makeText(this,"No speech captured. Tap Speak to retry or type your request.",Toast.LENGTH_LONG).show()
         }
     }
 }

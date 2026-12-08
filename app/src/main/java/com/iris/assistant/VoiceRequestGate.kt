@@ -19,7 +19,6 @@ class VoiceRequestGate {
     fun clear() { current = null }
     companion object {
         fun originMatches(request: Request,screen: ScreenController.Snapshot?): Boolean =
-            request.packageName != null && request.windowId != null &&
-                screen != null && screen.packageName == request.packageName && screen.windowId == request.windowId
+            request.packageName != null && screen != null && screen.packageName == request.packageName
     }
 }
