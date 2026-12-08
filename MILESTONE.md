@@ -14,7 +14,7 @@ Updated 2026-12-08. `[x]` means implemented in main; `[~]` means partial. CI evi
 | 8 | Authorized file workflow and AI document tasks | 7 | [~] SAF text preview, edited copy and rotation lifecycle | Document emulator tests passed in run 47933034153 | PR #31 | Discovery, rename/move/share and end-to-end document/email flow |
 | 9 | Concurrent monitoring, permitted schedules and attention bell | 1, 7 | [~] bounded watches and bell | Existing unit tests passed | main | Concurrent/persistent watches, OEM battery acceptance |
 | 10 | Stable signing, release and physical-device acceptance | 1–9 | [~] signing workflow exists | CI produced development-only APK; physical testing not performed | main | Owner signing key, update continuity and itel Android 13 trials |
-| 11 | Offline natural navigation and voice handoff | 1, 3 | [~] phrasing, foreground close and direct voice launch implemented on `iris-offline-voice-navigation` | CI pending; no physical phone test | PR pending | Verify speech provider behavior on itel phone and model-backed compound tasks |
+| 11 | Offline natural navigation and voice handoff | 1, 3 | [~] simple phrasing, foreground close and direct voice launch merged | Build, unit, lint and Android 13 emulator passed in run 48021152211; no physical phone test | PR #35, merge `0e4b9f9` | Verify speech provider behavior on itel phone and model-backed compound tasks |
 
 ## Evidence and limitations
 
