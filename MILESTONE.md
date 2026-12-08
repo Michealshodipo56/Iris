@@ -16,7 +16,7 @@ Updated 2026-12-08. `[x]` means implemented in main; `[~]` means partial. CI evi
 | 10 | Stable signing, release and physical-device acceptance | 1–9 | [~] signing workflow exists | CI produced development-only APK; physical testing not performed | main | Owner signing key, update continuity and itel Android 13 trials |
 | 11 | Offline natural navigation and voice handoff | 1, 3 | [~] simple phrasing, foreground close and direct voice launch merged | Build, unit, lint and Android 13 emulator passed in run 48021152211; no physical phone test | PR #35, merge `0e4b9f9` | Verify speech provider behavior on itel phone and model-backed compound tasks |
 | 12 | Configurable hands-free wake phrase | 1, 11 | [~] opt-in foreground microphone service, notification, trainable phrase model and settings merged | Build, lint, unit and Android 13 emulator passed in run 48025839709; no live wake detection | PR #36, merge `bdb8f44` | Picovoice key, real phone permission/wake, false-positive and battery acceptance |
-| 13 | Wake-to-command offline handoff | 3, 11–12 | [~] auto-dispatch safe local voice requests, spoken turn-off, configurable prefix | CI pending | PR pending | Live recognition timing and wake-to-action acceptance on phone |
+| 13 | Wake-to-command offline handoff | 3, 11–12 | [~] auto-dispatch safe local voice requests, spoken turn-off, configurable prefix merged | Build, unit, lint and Android 13 emulator passed in run 48091305105; no live voice test | PR #37, merge `04abe90` | Live recognition timing and wake-to-action acceptance on phone |
 
 ## Evidence and limitations
 
