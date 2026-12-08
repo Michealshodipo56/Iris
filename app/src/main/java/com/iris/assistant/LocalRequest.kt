@@ -7,18 +7,24 @@ sealed interface LocalRequest {
     data object Home: LocalRequest
     data object Back: LocalRequest
     data object Stop: LocalRequest
+    data object Deactivate: LocalRequest
     data object Apps: LocalRequest
     data object Help: LocalRequest
     data object CurrentApp: LocalRequest
     data class Scroll(val forward: Boolean): LocalRequest
     companion object {
-        fun parse(raw: String): LocalRequest? {
+        fun parse(raw: String, wakePhrase: String = WakeConfig.DEFAULT): LocalRequest? {
             val value = raw.trim().trimEnd('.','!','?').trim()
             if(value.isEmpty() || value.length > 240) return null
-            val cleaned = value.replace(Regex("^(?:(?:hey iris|iris)[, ]+)?(?:(?:could|can|would) you (?:please )?|please )", RegexOption.IGNORE_CASE), "")
+            val wake = wakePhrase.trim().takeIf { it.isNotEmpty() }
+            val prefix = wake?.let { Regex("^${Regex.escape(it)}[, ]+",RegexOption.IGNORE_CASE) }
+            val afterWake = prefix?.replace(value, "") ?: value
+            val cleaned = afterWake.replace(Regex("^(?:iris[, ]+)?(?:(?:could|can|would) you (?:please )?|please )", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("\\s+"), " ")
             val normalized = cleaned.lowercase(java.util.Locale.ROOT)
             when(normalized) {
+                "close iris", "turn off iris", "deactivate iris", "shut down iris", "stop iris" -> return Deactivate
+                "close" -> if(afterWake != value) return Deactivate
                 "go home", "home", "home screen", "return to home screen", "go to home screen",
                 "close current app", "close this app", "leave this app", "exit this app" -> return Home
                 "go back", "back", "previous screen", "take me back" -> return Back

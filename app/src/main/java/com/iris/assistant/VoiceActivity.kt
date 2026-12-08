@@ -26,7 +26,7 @@ class VoiceActivity : Activity() {
         window.decorView.systemUiVisibility=0
         val panel=ui.column(24).apply { setBackgroundColor(ui.background) }
         ui.add(panel,ui.text("Talk to Iris",28f,ui.ink,true))
-        ui.add(panel,ui.text("Say what you want done, then review your request.",15f,ui.muted),8)
+        ui.add(panel,ui.text("Simple commands run after recognition. Review other requests before sending.",15f,ui.muted),8)
         input = ui.field("Review your spoken command").apply {
             minLines=3; maxLines=6; isSaveEnabled=false
             filters=arrayOf(android.text.InputFilter.LengthFilter(10000))
@@ -37,12 +37,7 @@ class VoiceActivity : Activity() {
         ui.add(panel,ui.button("Speak") { listen() },12)
         ui.add(panel,ui.button("Send request",true) {
             val command = input.text.toString().trim()
-            if (command.isNotEmpty()) {
-                val service = IrisService.instance
-                if (service == null) Toast.makeText(this@VoiceActivity,"Enable Iris accessibility first",Toast.LENGTH_SHORT).show()
-                else if(service.submitVoice(requestId,command)) { submitted=true; finish() }
-                else { Toast.makeText(this@VoiceActivity,"This voice request expired. Open Iris again.",Toast.LENGTH_LONG).show(); finish() }
-            }
+            if (command.isNotEmpty()) submit(command)
         },8)
         ui.add(panel,ui.button("Cancel") { finish() },8)
         setContentView(ScrollView(this).apply { isFillViewport=true; setBackgroundColor(ui.background); addView(panel) })
@@ -64,11 +59,20 @@ class VoiceActivity : Activity() {
             Toast.makeText(this,"Speech recognition unavailable; type your command instead.",Toast.LENGTH_LONG).show()
         }
     }
+    private fun submit(command: String) {
+        val service = IrisService.instance
+        if(service == null) Toast.makeText(this,"Enable Iris accessibility first",Toast.LENGTH_SHORT).show()
+        else if(service.submitVoice(requestId,command)) { submitted=true; finish() }
+        else { Toast.makeText(this,"This voice request expired. Open Iris again.",Toast.LENGTH_LONG).show(); finish() }
+    }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
         if(requestCode == 42) listening=false
         if (requestCode == 42 && resultCode == RESULT_OK) {
-            data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { input.setText(it) }
+            data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { spoken ->
+                input.setText(spoken)
+                VoiceAutoDispatch.command(spoken,WakeConfig(this).phrase)?.let { submit(it) }
+            }
         } else if(requestCode == 42 && !isFinishing) {
             Toast.makeText(this,"No speech captured. Tap Speak to retry or type your request.",Toast.LENGTH_LONG).show()
         }

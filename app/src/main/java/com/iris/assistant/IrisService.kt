@@ -260,6 +260,10 @@ class IrisService : AccessibilityService() {
                 if (ScreenController(this).home()) status("Returned to home screen")
                 else { status("Home navigation unavailable"); bell.ring() }
             }
+            LocalRequest.Deactivate -> {
+                Toast.makeText(this,"Iris turned off",Toast.LENGTH_SHORT).show()
+                deactivate()
+            }
             LocalRequest.Back -> {
                 if (ScreenController(this).back()) status("Back navigation requested")
                 else { status("Back navigation unavailable"); bell.ring() }
@@ -327,7 +331,7 @@ class IrisService : AccessibilityService() {
         plannerSession?.cancel()
         stopMonitoring()
         val launcher = AppLauncher(this)
-        val local = LocalRequest.parse(command)
+        val local = LocalRequest.parse(command,WakeConfig(this).phrase)
         if(local != null && handleLocal(local,launcher,token)) return
         val watch = MonitorCommand.parse(command)
         when {
@@ -419,13 +423,13 @@ class IrisService : AccessibilityService() {
         if(!deviceAvailable() || command.isBlank() || command.length > 10000) return false
         val request = voiceRequests.consume(id,commandFence::isCurrent) ?: return false
         val token = commandFence.advance()
-        val local = LocalRequest.parse(command)
+        val local = LocalRequest.parse(command,WakeConfig(this).phrase)
         val contextIndependent = local is LocalRequest.Open && AppLauncher(this).resolve(local.name) != null ||
-            local == LocalRequest.Home || local == LocalRequest.Apps || local == LocalRequest.Stop || local == LocalRequest.Help
+            local == LocalRequest.Home || local == LocalRequest.Apps || local == LocalRequest.Stop || local == LocalRequest.Help || local == LocalRequest.Deactivate
         fun resume(attempt: Int) {
             if(instance !== this || !commandFence.isCurrent(token) || !deviceAvailable()) return
             val current = ScreenController(this).observe()
-            if(VoiceRequestGate.originMatches(request,current) || contextIndependent && current != null) {
+            if(VoiceRequestGate.originMatches(request,current) || local == LocalRequest.Deactivate || contextIndependent && current != null) {
                 companionOverlay?.clearDraft()
                 submitCommand(command)
             } else if(attempt < 6) handler.postDelayed({ resume(attempt+1) },350L)
