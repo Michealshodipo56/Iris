@@ -1,6 +1,6 @@
 # Iris milestones
 
-Updated 2026-12-08. `[x]` means implemented in main; `[~]` means partial. CI evidence is separate from real provider and physical-device acceptance.
+Updated 2026-12-10. `[x]` means implemented in main; `[~]` means partial. CI evidence is separate from real provider and physical-device acceptance.
 
 | # | Deliverable and acceptance criterion | Dependencies | Implementation | Test evidence | Commits / PR | Remaining work |
 |---|---|---|---|---|---|---|
@@ -18,10 +18,11 @@ Updated 2026-12-08. `[x]` means implemented in main; `[~]` means partial. CI evi
 | 12 | Configurable hands-free wake phrase | 1, 11 | [~] opt-in foreground microphone service, notification, trainable phrase model and settings merged | Build, lint, unit and Android 13 emulator passed in run 48025839709; no live wake detection | PR #36, merge `bdb8f44` | Picovoice key, real phone permission/wake, false-positive and battery acceptance |
 | 13 | Wake-to-command offline handoff | 3, 11–12 | [~] auto-dispatch safe local voice requests, spoken turn-off, configurable prefix merged | Build, unit, lint and Android 13 emulator passed in run 48091305105; no live voice test | PR #37, merge `04abe90` | Live recognition timing and wake-to-action acceptance on phone |
 
+| 14 | One-key AI setup and keyless wake investigation | 6, 12 | [~] provider inference for distinctive key signatures, fallback provider choice, model list, synthetic model check and encrypted save implemented locally | Provider identification unit test added; CI pending | Pending PR | Opaque keys still need a one-tap provider choice; keyless Hey Iris detector needs a distributable model and device validation |
+
 ## Evidence and limitations
 
 PR #31 merged into main as `50a5c9121e59af5898252ea6cecf2e0cf694d30c` after its exact head `d2cecdaa9942903b8e89d09c45c056cf9f64f466` passed both jobs in [Android CI run 47933034153](https://github.com/Michealshodipo56/Iris/actions/runs/47933034153). CI verified that Iris's accessibility service bound on Android 13 before instrumentation. The instrumentation suite completed with zero failures and **one explicit skip**: the real cross-app method cannot keep the service bound under this instrumentation harness. Do not treat that skipped case, the settings screenshots, or a synthetic provider probe as real autonomous task acceptance.
 
 No live AI provider, platform-managed backend, owner signing key or physical device was available in this session. The work remains short of MVP completion. Earlier PR #29 emulator failure led to the documented harness investigation; PR #30 passed separately and its code was integrated in PR #31.
 
-| 14 | One-key AI setup and keyless wake investigation | 6, 12 | [~] provider inference for distinctive key signatures, fallback provider choice, model list, synthetic model check and encrypted save implemented locally | Provider identification unit test added; CI pending | Pending PR | Opaque keys still need a one-tap provider choice; keyless Hey Iris detector needs a distributable model and device validation |
