@@ -224,160 +224,174 @@ class MainActivity : Activity() {
             }.show()
     }
     private fun configureProvider() {
-        val savedProvider=ProviderPreferences(this)
-        val secrets=ProviderSecrets(this)
-        val fields=ui.column(18).apply { isFocusableInTouchMode=true }
-        val providers=ProviderCatalog.profiles
-        val provider=Spinner(this).apply {
-            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,providers.map { it.label })
-            setSelection(providers.indexOfFirst { it.id == savedProvider.selectedProvider }.coerceAtLeast(0))
-        }
-        val endpoint=ui.field("Custom HTTPS chat completions endpoint").apply { inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
-        val model=ui.field("Model identifier (choose from the list)")
-        val key=ui.field("API key",true).apply { isSaveEnabled=false }
-        val remember=CheckBox(this).apply {
-            text="Save this key encrypted on this phone"
-            isChecked=secrets.hasKey(savedProvider.selectedProvider)
-            setTextColor(ui.ink)
-        }
-        val consent=CheckBox(this).apply {
-            text="Allow Iris to send task instructions and visible screen labels to this provider during AI tasks."
-            setTextColor(ui.ink)
-        }
-        val shareApps=CheckBox(this).apply {
-            text="Also share up to eight app names and packages matching my request"
-            setTextColor(ui.ink)
-        }
-        val feedback=ui.text("",13f,ui.muted)
-        ui.add(fields,ui.text("Choose a provider, add its API key, then browse its models. Custom compatible providers can use their own endpoint.",14f,ui.muted))
-        listOf(provider,endpoint,key,remember,model,consent,shareApps).forEach { ui.add(fields,it,12) }
-        val discover=ui.button("Browse available models") {}
-        ui.add(fields,discover,12)
-        ui.add(fields,ui.text("Test connection sends only a synthetic request to your selected provider. It may use your API allowance.",12f,ui.muted),12)
-        val test=ui.button("Test connection") {}
-        ui.add(fields,test,12)
-        ui.add(fields,feedback,8)
-        val dialog=AlertDialog.Builder(this).setTitle("AI provider").setView(ScrollView(this).apply { addView(fields) })
+        val preferences = ProviderPreferences(this)
+        val secrets = ProviderSecrets(this)
+        val fields = ui.column(18).apply { isFocusableInTouchMode = true }
+        val key = ui.field("Paste your AI API key",true).apply { isSaveEnabled = false }
+        val providerName = ui.text("",15f,ui.ink,true)
+        val modelName = ui.text("Choose a model",15f,ui.ink,true)
+        val feedback = ui.text("",13f,ui.muted)
+        val find = ui.button("Find models") {}
+        val change = ui.button("Change provider") {}
+        val modelButton = ui.button("Choose a model") {}
+        val advanced = ui.button("Custom provider setup") {}
+        var profile: ProviderCatalog.Profile? = null
+        var customEndpoint = preferences.load("custom")?.endpoint.orEmpty()
+        var chosenModel = ""
+        var models: List<String> = emptyList()
+        var discovered = false
+        ui.add(fields,ui.text("Paste your key, find its models, then pick one for Iris. Your key stays encrypted on this phone.",14f,ui.muted))
+        ui.add(fields,key,14)
+        ui.add(fields,providerName,10)
+        ui.add(fields,change,8)
+        ui.add(fields,find,8)
+        ui.add(fields,modelName,14)
+        ui.add(fields,modelButton,8)
+        ui.add(fields,advanced,8)
+        ui.add(fields,ui.text("When you connect, Iris sends your requests and the visible screen labels needed for AI tasks to the selected provider. Local commands stay on this phone.",12f,ui.muted),12)
+        ui.add(fields,feedback,10)
+        val dialog=AlertDialog.Builder(this).setTitle("Connect AI")
+            .setView(ScrollView(this).apply { addView(fields) })
             .setNegativeButton("Cancel",null).setPositiveButton("Connect",null).create()
-        fun selected()=providers[provider.selectedItemPosition.coerceIn(providers.indices)]
-        fun destination()=if(selected().id == "custom") endpoint.text.toString().trim() else selected().endpoint
-        fun credential()=key.text.toString().ifBlank { secrets.load(selected().id).orEmpty() }
-        fun showProvider() {
-            val profile=selected()
-            endpoint.visibility=if(profile.id == "custom") View.VISIBLE else View.GONE
-            endpoint.setText(if(profile.id == "custom") savedProvider.load(profile.id)?.endpoint.orEmpty() else profile.endpoint)
-            model.setText(savedProvider.load(profile.id)?.model.orEmpty())
-            key.text.clear()
-            key.hint=if(secrets.hasKey(profile.id)) "Saved key available · enter a new key to replace" else "${profile.label} API key"
-            remember.isChecked=secrets.hasKey(profile.id)
-            feedback.text=""
+        fun endpoint() = if(profile?.id == "custom") customEndpoint else profile?.endpoint.orEmpty()
+        fun display() {
+            providerName.text = profile?.let { "Provider: ${it.label}" } ?: "Provider: identify your key"
+            modelName.text = if(chosenModel.isBlank()) "Choose a model" else "Model: $chosenModel"
+            modelButton.visibility = if(models.isEmpty()) View.GONE else View.VISIBLE
         }
-        fun validate(): Boolean {
-            val error=ProviderConfiguration.error(destination(),model.text.toString().trim(),credential())
-            if(error != null) { feedback.text=error; return false }
-            if(selected().needsKey && credential().isBlank()) { feedback.text="Add a ${selected().label} API key."; return false }
-            return true
+        fun selectProvider(onSelected: () -> Unit) {
+            val choices = ProviderCatalog.profiles.filter { it.id != "custom" }
+            AlertDialog.Builder(this).setTitle("Who issued your API key?")
+                .setItems(choices.map { it.label }.toTypedArray()) { _,which ->
+                    profile = choices[which]; models = emptyList(); chosenModel = ""; discovered = false
+                    feedback.text = ""; display(); onSelected()
+                }.show()
         }
-        dialog.setOnDismissListener { providerProbe?.cancelPending(); providerDiscovery?.cancelPending(); providerProbe = null; providerDiscovery = null; key.text.clear() }
+        fun pickModel() {
+            val results = ui.column(14)
+            val search = ui.field("Search models")
+            val matching = mutableListOf<String>()
+            val adapter = ArrayAdapter(this,android.R.layout.simple_list_item_1,matching)
+            val list = ListView(this).apply { this.adapter = adapter }
+            ui.add(results,search)
+            results.addView(list,LinearLayout.LayoutParams(-1,ui.dp(340)))
+            val picker = AlertDialog.Builder(this).setTitle("Choose a model")
+                .setView(results).setNegativeButton("Cancel",null).create()
+            fun filter(query: String) {
+                matching.clear(); matching.addAll(models.asSequence().filter { it.contains(query,true) }.take(150).toList())
+                adapter.notifyDataSetChanged()
+            }
+            search.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?,start: Int,count: Int,after: Int) {}
+                override fun onTextChanged(s: CharSequence?,start: Int,before: Int,count: Int) { filter(s?.toString().orEmpty()) }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+            list.setOnItemClickListener { _,_,position,_ -> chosenModel = matching[position]; display(); picker.dismiss() }
+            filter(""); picker.show()
+        }
+        fun discover() {
+            val active = profile ?: return
+            val credential = key.text.toString().trim().ifBlank { secrets.load(active.id).orEmpty() }
+            if(credential.isBlank()) { feedback.text = "Paste your API key first."; return }
+            val url = endpoint()
+            if(ModelDiscovery.url(url) == null) { feedback.text = "This provider cannot list models automatically. Check its endpoint in custom setup."; return }
+            providerDiscovery?.cancelPending()
+            val planner = RemotePlanner(url,"discovery",credential)
+            providerDiscovery = planner
+            find.isEnabled = false
+            feedback.text = "Finding models from ${active.label}…"
+            Thread {
+                val result = runCatching { planner.discoverModels() }
+                runOnUiThread {
+                    if(isDestroyed || isFinishing || !dialog.isShowing || providerDiscovery !== planner) return@runOnUiThread
+                    providerDiscovery = null; find.isEnabled = true
+                    result.fold({ names ->
+                        models = names; discovered = names.isNotEmpty(); chosenModel = ""; display()
+                        if(names.isEmpty()) feedback.text = "No models were returned. Try another key or provider."
+                        else { feedback.text = "${names.size} models found. Choose one for Iris."; pickModel() }
+                    }, { feedback.text = PlannerFailure.describe(it) })
+                }
+            }.start()
+        }
+        dialog.setOnDismissListener {
+            providerDiscovery?.cancelPending(); providerDiscovery = null
+            providerProbe?.cancelPending(); providerProbe = null; key.text.clear()
+        }
         dialog.setOnShowListener {
             fields.requestFocus()
             dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-            val connect=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-            provider.onItemSelectedListener=object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { showProvider() }
-                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-            }
-            showProvider()
-            discover.setOnClickListener {
-                val endpointValue=destination()
-                if(ModelDiscovery.url(endpointValue) == null) {
-                    feedback.text="This provider does not expose a standard /models URL. Enter its model ID manually."
-                    return@setOnClickListener
+            profile = ProviderCatalog.byId(preferences.selectedProvider).takeUnless { it.id == "custom" }
+            display()
+            key.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?,start: Int,count: Int,after: Int) {}
+                override fun onTextChanged(s: CharSequence?,start: Int,before: Int,count: Int) {
+                    val detected = ProviderCatalog.identify(s?.toString()?.trim().orEmpty())
+                    profile = detected
+                    models = emptyList(); chosenModel = ""; discovered = false
+                    providerDiscovery?.cancelPending(); providerDiscovery = null; find.isEnabled = true
+                    feedback.text = ""; display()
                 }
-                val profileId=selected().id
-                val activeKey=credential()
-                if(selected().needsKey && activeKey.isBlank()) { feedback.text="Add a ${selected().label} API key first."; return@setOnClickListener }
-                val planner=RemotePlanner(endpointValue,model.text.toString().ifBlank { "discovery" },activeKey)
-                providerDiscovery=planner
-                discover.isEnabled=false
-                feedback.text="Fetching model names…"
-                Thread {
-                    val result=runCatching { planner.discoverModels() }
-                    runOnUiThread {
-                        if(isDestroyed || isFinishing || !dialog.isShowing) return@runOnUiThread
-                        providerDiscovery=null
-                        discover.isEnabled=true
-                        if(selected().id != profileId || destination() != endpointValue) return@runOnUiThread
-                        result.fold({ names ->
-                            if(names.isEmpty()) feedback.text="No model IDs returned. Enter a model ID manually."
-                            else {
-                                val results=ui.column(14)
-                                val search=ui.field("Search models (for example, flash or :free)")
-                                val matching=mutableListOf<String>()
-                                val choices=ArrayAdapter(this,android.R.layout.simple_list_item_1,matching)
-                                val list=ListView(this).apply { adapter=choices }
-                                ui.add(results,search)
-                                results.addView(list,LinearLayout.LayoutParams(-1,ui.dp(340)))
-                                val picker=AlertDialog.Builder(this).setTitle("Select a model")
-                                    .setView(results).setNegativeButton("Cancel",null).create()
-                                fun filterModels(query: String) {
-                                    matching.clear()
-                                    matching.addAll(names.asSequence().filter { it.contains(query,true) }.take(150).toList())
-                                    choices.notifyDataSetChanged()
-                                }
-                                search.addTextChangedListener(object : android.text.TextWatcher {
-                                    override fun beforeTextChanged(s: CharSequence?,start: Int,count: Int,after: Int) {}
-                                    override fun onTextChanged(s: CharSequence?,start: Int,before: Int,count: Int) { filterModels(s?.toString().orEmpty()) }
-                                    override fun afterTextChanged(s: android.text.Editable?) {}
-                                })
-                                list.setOnItemClickListener { _,_,position,_ -> model.setText(matching[position]); picker.dismiss() }
-                                filterModels("")
-                                picker.show()
-                            }
-                        }, { feedback.text=PlannerFailure.describe(it) })
-                    }
-                }.start()
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+            change.setOnClickListener { selectProvider {} }
+            advanced.setOnClickListener {
+                val endpointField = ui.field("HTTPS chat completions URL").apply {
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+                    setText(customEndpoint)
+                }
+                AlertDialog.Builder(this).setTitle("Custom provider")
+                    .setMessage("Use this only when your provider is not listed. Its endpoint must support chat completions and /models.")
+                    .setView(endpointField).setNegativeButton("Cancel",null)
+                    .setPositiveButton("Use endpoint") { _,_ ->
+                        val entered = endpointField.text.toString().trim()
+                        if(ModelDiscovery.url(entered) == null) feedback.text = "Enter a valid HTTPS chat completions URL ending in /chat/completions."
+                        else { customEndpoint = entered; profile = ProviderCatalog.byId("custom"); models = emptyList(); chosenModel = ""; discovered = false; feedback.text = ""; display() }
+                    }.show()
             }
-            test.setOnClickListener {
-                if(!validate()) return@setOnClickListener
-                val planner=RemotePlanner(destination(),model.text.toString().trim(),credential())
-                providerProbe = planner
-                listOf(provider,endpoint,model,key).forEach { it.isEnabled=false }
-                connect.isEnabled=false; test.isEnabled=false
-                feedback.text="Testing provider…"
+            find.setOnClickListener {
+                if(key.text.isBlank() && profile?.let { secrets.hasKey(it.id) } != true) { feedback.text = "Paste your API key first."; return@setOnClickListener }
+                if(profile == null) selectProvider { discover() } else discover()
+            }
+            modelButton.setOnClickListener { pickModel() }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val active = profile
+                if(active == null || !discovered || chosenModel.isBlank()) {
+                    feedback.text = "Find the available models and choose one first."; return@setOnClickListener
+                }
+                val credential = key.text.toString().trim().ifBlank { secrets.load(active.id).orEmpty() }
+                val error = ProviderConfiguration.error(endpoint(),chosenModel,credential)
+                if(error != null) { feedback.text = error; return@setOnClickListener }
+                val service = IrisService.instance
+                if(service == null) { feedback.text = "Activate Iris first, then connect AI."; return@setOnClickListener }
+                val selectedEndpoint = endpoint()
+                val selectedModel = chosenModel
+                val planner = RemotePlanner(selectedEndpoint,selectedModel,credential)
+                providerProbe?.cancelPending(); providerProbe = planner
+                val connect = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                connect.isEnabled = false; find.isEnabled = false; key.isEnabled = false
+                feedback.text = "Testing this model…"
                 Thread {
                     val probe: suspend () -> Boolean = { planner.testConnection() }
                     probe.startCoroutine(object : kotlin.coroutines.Continuation<Boolean> {
                         override val context = kotlin.coroutines.EmptyCoroutineContext
                         override fun resumeWith(result: Result<Boolean>) {
                             runOnUiThread {
-                                if(isDestroyed || isFinishing || !dialog.isShowing) return@runOnUiThread
-                                listOf(provider,endpoint,model,key).forEach { it.isEnabled=true }
-                                connect.isEnabled=true; test.isEnabled=true
-                                feedback.text=result.fold(
-                                    { if(it) "Connection successful. The model returned a valid Iris response." else "Provider responded, but the model did not return the expected Iris response." },
-                                    { PlannerFailure.describe(it) })
+                                if(isDestroyed || isFinishing || !dialog.isShowing || providerProbe !== planner) return@runOnUiThread
+                                providerProbe = null
+                                connect.isEnabled = true; find.isEnabled = true; key.isEnabled = true
+                                result.fold({ valid ->
+                                    if(!valid) { feedback.text = "This model did not pass Iris's connection test. Choose another model."; return@fold }
+                                    if(runCatching { secrets.save(active.id,credential) }.isFailure) {
+                                        feedback.text = "Could not securely save your key on this phone."; return@fold
+                                    }
+                                    service.configurePlanner(selectedEndpoint,selectedModel,credential,false)
+                                    preferences.save(active.id,selectedEndpoint,selectedModel)
+                                    dialog.dismiss(); refresh()
+                                }, { feedback.text = PlannerFailure.describe(it) })
                             }
                         }
                     })
                 }.start()
-            }
-            connect.setOnClickListener {
-                if(!validate()) return@setOnClickListener
-                val service=IrisService.instance
-                if(service == null || !consent.isChecked) {
-                    feedback.text="Activate Iris and approve screen sharing before connecting."
-                } else {
-                    val profile=selected()
-                    val activeKey=credential()
-                    if(remember.isChecked && activeKey.isNotBlank()) {
-                        val saved=runCatching { secrets.save(profile.id,activeKey) }
-                        if(saved.isFailure) { feedback.text="Could not securely save this key. Try again or turn off key saving."; return@setOnClickListener }
-                    } else if(!remember.isChecked) secrets.clear(profile.id)
-                    service.configurePlanner(destination(),model.text.toString().trim(),activeKey,shareApps.isChecked)
-                    savedProvider.save(profile.id,destination(),model.text.toString().trim())
-                    dialog.dismiss(); refresh()
-                }
             }
         }
         dialog.show()

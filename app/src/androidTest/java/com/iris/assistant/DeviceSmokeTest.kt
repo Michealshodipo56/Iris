@@ -47,15 +47,15 @@ class DeviceSmokeTest {
     @Test fun invalidProviderProbeDoesNotRequireNetwork() {
         ActivityScenario.launch(MainActivity::class.java).use {
             onView(withText("Configure AI provider")).perform(scrollTo(),click())
-            onView(withText("Test connection")).perform(scrollTo(),click())
-            onView(withText("Enter an HTTPS endpoint without embedded credentials, query parameters or fragments.")).perform(scrollTo()).check(matches(isDisplayed()))
+            onView(withText("Find models")).perform(scrollTo(),click())
+            onView(withText("Paste your API key first.")).perform(scrollTo()).check(matches(isDisplayed()))
             onView(withText("Cancel")).perform(click())
         }
     }
     @Test fun providerConfigurationCanBeCancelled() {
         ActivityScenario.launch(MainActivity::class.java).use {
             onView(withText("Configure AI provider")).perform(scrollTo(),click())
-            onView(withHint("Custom HTTPS chat completions endpoint")).check(matches(isDisplayed()))
+            onView(withHint("Paste your AI API key")).check(matches(isDisplayed()))
             onView(withText("Cancel")).perform(click())
             onView(withText("Configure AI provider")).perform(scrollTo()).check(matches(isDisplayed()))
         }
