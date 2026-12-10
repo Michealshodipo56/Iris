@@ -17,7 +17,7 @@ class ProviderPreferences(context: Context) {
     }
     fun clear() { prefs.edit().clear().apply() }
     var selectedProvider: String
-        get() = prefs.getString("selected_provider", "custom") ?: "custom"
+        get() = prefs.getString("selected_provider", "gemini") ?: "gemini"
         set(value) { require(ProviderCatalog.profiles.any { it.id == value }); prefs.edit().putString("selected_provider", value).apply() }
     fun load(providerId: String): Fields? {
         val profile = ProviderCatalog.byId(providerId)

@@ -11,4 +11,15 @@ object ProviderCatalog {
         Profile("custom", "Custom compatible provider", "", false)
     )
     fun byId(id: String): Profile = profiles.firstOrNull { it.id == id } ?: profiles.last()
+    /** Only signatures that identify a single known provider. Never probe unknown hosts with a key. */
+    fun identify(key: String): Profile? {
+        val id = when {
+            key.startsWith("sk-or-v1-") -> "openrouter"
+            key.startsWith("gsk_") -> "groq"
+            key.startsWith("AIza") -> "gemini"
+            key.startsWith("sk-proj-") || key.startsWith("sk-svcacct-") -> "openai"
+            else -> return null
+        }
+        return byId(id)
+    }
 }
