@@ -18,7 +18,7 @@ Updated 2026-12-10. `[x]` means implemented in main; `[~]` means partial. CI evi
 | 12 | Configurable hands-free wake phrase | 1, 11 | [~] opt-in foreground microphone service, notification, trainable phrase model and settings merged | Build, lint, unit and Android 13 emulator passed in run 48025839709; no live wake detection | PR #36, merge `bdb8f44` | Picovoice key, real phone permission/wake, false-positive and battery acceptance |
 | 13 | Wake-to-command offline handoff | 3, 11–12 | [~] auto-dispatch safe local voice requests, spoken turn-off, configurable prefix merged | Build, unit, lint and Android 13 emulator passed in run 48091305105; no live voice test | PR #37, merge `04abe90` | Live recognition timing and wake-to-action acceptance on phone |
 
-| 14 | One-key AI setup and keyless wake investigation | 6, 12 | [~] provider inference for distinctive key signatures, fallback provider choice, model list, synthetic model check and encrypted save implemented locally | Provider identification unit test added; CI pending | Pending PR | Opaque keys still need a one-tap provider choice; keyless Hey Iris detector needs a distributable model and device validation |
+| 14 | One-key AI setup and keyless wake investigation | 6, 12 | [~] key-first flow, safe provider inference, explicit fallback, model listing, synthetic model check and encrypted save merged | Build, unit, lint and Android 13 emulator passed in run 48546720972; no live key test | PR #38, merge `f35e184` | Opaque keys still need a one-tap provider choice; keyless Hey Iris detector needs a distributable model and device validation |
 
 ## Evidence and limitations
 
