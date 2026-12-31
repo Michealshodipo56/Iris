@@ -139,10 +139,10 @@ class AccessibilityExecutionDeviceTest {
                     }
                     collect(root); nodes
                 }.firstOrNull { it.contentDescription?.contains("Open commands",true) == true }
-            assertNotNull("Robot is an accessible command control",robot)
+            assertNotNull("Iris flame is an accessible command control",robot)
             assertTrue(robot!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
             waitFor("expanded command panel") { windowUi.windows.mapNotNull { it.root }.any {
-                it.findAccessibilityNodeInfosByText("What can I do for you?").isNotEmpty()
+                it.findAccessibilityNodeInfosByText("How can I help?").isNotEmpty()
             } }
             screenshot(ui,"expanded-command-panel")
         } finally {

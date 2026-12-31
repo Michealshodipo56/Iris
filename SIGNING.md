@@ -22,8 +22,8 @@ Authenticate GitHub CLI using your owner account, then upload directly to GitHub
 
 ```sh
 gh auth status || gh auth login
-base64 -w 0 "$HOME/.iris-signing/iris.jks" | gh secret set IRIS_KEYSTORE_BASE64 --repo Michealshodipo56/Iris-
-gh secret set IRIS_KEYSTORE_PASSWORD --repo Michealshodipo56/Iris-
+base64 -w 0 "$HOME/.iris-signing/iris.jks" | gh secret set IRIS_KEYSTORE_BASE64 --repo Michealshodipo56/Iris
+gh secret set IRIS_KEYSTORE_PASSWORD --repo Michealshodipo56/Iris
 ```
 
 Enter the keystore password privately when prompted. Back up the keystore and password securely, separately from the repository. Losing the key may prevent future updates.
@@ -31,7 +31,7 @@ Enter the keystore password privately when prompted. Back up the keystore and pa
 After the signing workflow is merged into main, trigger Android CI:
 
 ```sh
-gh workflow run android.yml --ref main --repo Michealshodipo56/Iris-
+gh workflow run android.yml --ref main --repo Michealshodipo56/Iris
 ```
 
 Or open Actions → Android CI → Run workflow → main.
