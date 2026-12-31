@@ -12,13 +12,19 @@ import kotlin.coroutines.startCoroutine
 
 class MainActivity : Activity() {
     private lateinit var ui: IrisUi
-    private lateinit var stateLabel: TextView
-    private lateinit var providerLabel: TextView
-    private lateinit var notificationLabel: TextView
-    private lateinit var activation: Button
-    private lateinit var appearanceLabel: TextView
-    private lateinit var bellLabel: TextView
-    private lateinit var wakeLabel: TextView
+    private var stateLabel: TextView? = null
+    private var providerLabel: TextView? = null
+    private var notificationLabel: TextView? = null
+    private var activation: Button? = null
+    private var appearanceLabel: TextView? = null
+    private var bellLabel: TextView? = null
+    private var wakeLabel: TextView? = null
+    private var setupAccessLabel: TextView? = null
+    private var setupCompanionLabel: TextView? = null
+    private var setupMicrophoneLabel: TextView? = null
+    private var setupProviderLabel: TextView? = null
+    private var screen = "home"
+    private var setupStep = 1
     private val companionPreferences by lazy { CompanionPreferences(this) }
     private var providerProbe: RemotePlanner? = null
     private var providerDiscovery: RemotePlanner? = null
@@ -31,87 +37,212 @@ class MainActivity : Activity() {
     override fun onResume() { super.onResume(); refreshHandler.removeCallbacks(refreshTask); refreshHandler.post(refreshTask) }
     override fun onPause() { refreshHandler.removeCallbacks(refreshTask); super.onPause() }
     private fun refresh() {
-        if (!::stateLabel.isInitialized) return
+        if (!::ui.isInitialized) return
         val service = IrisService.instance
-        stateLabel.text = when { service == null -> "Inactive · Enable Iris to begin"; service.companionUnavailable() -> "Needs attention · Companion could not appear"; else -> "Active · Available over your apps" }
-        stateLabel.setTextColor(if(service != null) ui.mint else ui.muted)
-        activation.text = if(service != null) "Turn Iris off" else "Activate Iris"
-        providerLabel.text = if(service?.hasPlanner() == true) "Configured for this session" else "Not configured · Connect an AI model"
-        appearanceLabel.text = "${companionPreferences.sizeDp} dp · " + if(companionPreferences.animate) "Animated" else "Reduced motion"
-        bellLabel.text = if(companionPreferences.bellEnabled) "Enabled · Manage completion sound" else "Muted · Visual updates only"
+        val ready=service != null && !service.companionUnavailable()
+        stateLabel?.text = when { service == null -> "Iris is off"; !ready -> "Iris needs attention"; else -> "Iris is active" }
+        stateLabel?.setTextColor(if(ready) ui.mint else ui.ink)
+        activation?.text = if(service != null) "Turn Iris off" else "Activate Iris"
+        val connected=service?.hasPlanner() == true
+        providerLabel?.text = if(connected) "Connected" else "Add an API key"
+        setupProviderLabel?.text=if(connected) "Connected" else "Optional · Not connected"
+        appearanceLabel?.text = "${companionPreferences.sizeDp} dp · " + if(companionPreferences.animate) "Animated" else "Reduced motion"
+        bellLabel?.text = if(companionPreferences.bellEnabled) "Enabled · Manage completion sound" else "Muted · Visual updates only"
         val wake=WakeConfig(this)
         if(wake.enabled && !WakeWordService.running() && wake.state.startsWith("Listening")) { wake.enabled=false; wake.state="Stopped by Android · tap to restart" }
-        wakeLabel.text = wake.state
+        wakeLabel?.text = wake.state
         val listeners = Settings.Secure.getString(contentResolver,"enabled_notification_listeners").orEmpty()
-        notificationLabel.text = if(listeners.split(':').any { android.content.ComponentName.unflattenFromString(it)?.packageName == packageName })
+        notificationLabel?.text = if(listeners.split(':').any { android.content.ComponentName.unflattenFromString(it)?.packageName == packageName })
             "Notification access enabled" else "Optional · Not enabled"
+        setupAccessLabel?.text = if(service != null) "Enabled" else "Required"
+        setupCompanionLabel?.text = if(ready) "Available" else if(service!=null) "Not available" else "Enable accessibility first"
+        setupMicrophoneLabel?.text = if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)
+            "Allowed · Voice requests" else "Optional · Allow for voice requests"
+    }
+    private fun clearLabels() {
+        stateLabel=null; providerLabel=null; notificationLabel=null; activation=null; appearanceLabel=null
+        bellLabel=null; wakeLabel=null; setupAccessLabel=null; setupCompanionLabel=null; setupMicrophoneLabel=null; setupProviderLabel=null
     }
     private fun section(root: LinearLayout,title: String) {
-        ui.add(root,ui.text(title,13f,ui.muted,true),26)
+        ui.add(root,ui.text(title,13f,ui.muted,true),20)
     }
-    private fun setting(parent: LinearLayout,title: String,subtitle: String,action: () -> Unit): TextView {
+    private fun setting(parent: LinearLayout,title: String,subtitle: String,glyph: String="chevron",action: () -> Unit): TextView {
         val row = LinearLayout(this).apply {
             orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL
-            setPadding(ui.dp(14),ui.dp(14),ui.dp(14),ui.dp(14))
-            background=ui.ripple(ui.surface,16,ui.border)
+            setPadding(ui.dp(4),ui.dp(13),ui.dp(4),ui.dp(13))
+            background=ui.ripple(ui.background,10)
+            minimumHeight=ui.dp(56)
             isClickable=true; isFocusable=true
             setOnClickListener { action() }
         }
+        row.addView(ui.icon(glyph),LinearLayout.LayoutParams(ui.dp(24),ui.dp(24)).apply { marginEnd=ui.dp(13) })
         val words = ui.column()
         ui.add(words,ui.text(title,16f,ui.ink,true))
         val description = ui.text(subtitle,13f,ui.muted)
-        ui.add(words,description,4)
+        if(subtitle.isNotEmpty()) ui.add(words,description,2) else {
+            ui.add(words,description,2)
+        }
         row.addView(words,LinearLayout.LayoutParams(0,-2,1f))
-        row.addView(ui.text("›",25f,ui.accent).apply { gravity=Gravity.CENTER },LinearLayout.LayoutParams(ui.dp(26),-2))
-        ui.add(parent,row,8)
+        row.addView(ui.icon("chevron"),LinearLayout.LayoutParams(ui.dp(18),ui.dp(22)).apply { marginStart=ui.dp(6) })
+        ui.add(parent,row)
+        ui.divider(parent)
         return description
+    }
+    private fun header(title: String, back: Boolean, action: (() -> Unit)?=null): LinearLayout {
+        val row=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL; minimumHeight=ui.dp(54) }
+        if(back) row.addView(ui.iconButton("back","Back") { onBackPressed() },LinearLayout.LayoutParams(ui.dp(48),ui.dp(48)).apply { marginEnd=ui.dp(10) })
+        row.addView(ui.text(title,if(title=="iris") 34f else 24f,ui.ink,true),LinearLayout.LayoutParams(0,-2,1f))
+        if(action!=null) row.addView(ui.iconButton("settings","Open settings",onClick=action),LinearLayout.LayoutParams(ui.dp(48),ui.dp(48)))
+        return row
+    }
+    private fun page(withNav: Boolean=true, title: String, back: Boolean=false, action: (() -> Unit)?=null): LinearLayout {
+        val shell=ui.column().apply {
+            setBackgroundColor(ui.background)
+            setPadding(ui.dp(18),ui.dp(8),ui.dp(18),0)
+        }
+        ui.add(shell,header(title,back,action))
+        val root=ui.column().apply { setPadding(0,ui.dp(4),0,ui.dp(18)) }
+        val scroll=ScrollView(this).apply {
+            isFillViewport=true; clipToPadding=false
+            addView(root)
+        }
+        shell.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        if(withNav) {
+            ui.divider(shell)
+            val nav=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL; setPadding(0,ui.dp(6),0,ui.dp(4)) }
+            for((label,glyph,destination) in listOf(Triple("Home","home","home"),Triple("Settings","settings","settings"))) {
+                val selected=screen==destination
+                val item=ui.column().apply {
+                    gravity=Gravity.CENTER; minimumHeight=ui.dp(56)
+                    isClickable=true; isFocusable=true; isSelected=selected
+                    background=ui.ripple(ui.background,14)
+                    contentDescription=label
+                    setOnClickListener { if(destination=="home")showHome() else showSettings() }
+                }
+                item.addView(ui.icon(glyph,if(selected)ui.accent else ui.muted),LinearLayout.LayoutParams(ui.dp(24),ui.dp(24)))
+                item.addView(ui.text(label,12f,if(selected)ui.accent else ui.muted,selected).apply { gravity=Gravity.CENTER })
+                nav.addView(item,LinearLayout.LayoutParams(0,-2,1f))
+            }
+            ui.add(shell,nav)
+        }
+        setContentView(shell)
+        return root
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        ui = IrisUi(this)
-        window.statusBarColor = ui.background
-        window.navigationBarColor = ui.background
-        window.decorView.systemUiVisibility = 0
-        val root = ui.column().apply {
-            setPadding(ui.dp(22),ui.dp(24),ui.dp(22),ui.dp(32))
-            setBackgroundColor(ui.background)
+        ui=IrisUi(this)
+        ui.systemBars(window)
+        when(savedInstanceState?.getString("screen")) {
+            "settings" -> showSettings()
+            "setup" -> showSetup(savedInstanceState?.getInt("setup_step",1) ?: 1)
+            else -> showHome()
         }
-        val heading=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
-        heading.addView(ui.text("iris",34f,ui.ink,true),LinearLayout.LayoutParams(0,-2,1f))
-        heading.addView(ui.text("PERSONAL ASSISTANT",10f,ui.muted,true))
-        ui.add(root,heading)
-        ui.add(root,ui.text("Your phone. Your companion.",15f,ui.muted),4)
-        val hero=ui.card()
-        val robot=RobotView(this,animate=false).apply { isClickable=false; contentDescription="Iris companion" }
-        hero.addView(robot,LinearLayout.LayoutParams(ui.dp(104),ui.dp(104)).apply { gravity=Gravity.CENTER_HORIZONTAL })
-        ui.add(hero,ui.text("Meet Iris",26f,ui.ink,true).apply { gravity=Gravity.CENTER },6)
-        ui.add(hero,ui.text("A little assistant that stays with you, wherever you go on your phone.",15f,ui.muted).apply { gravity=Gravity.CENTER },8)
-        stateLabel=ui.text("",13f,ui.mint,true).apply { gravity=Gravity.CENTER }
-        ui.add(hero,stateLabel,18)
+    }
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("screen",screen); outState.putInt("setup_step",setupStep)
+        super.onSaveInstanceState(outState)
+    }
+    @Deprecated("Use the standard back action on this native activity")
+    override fun onBackPressed() {
+        when {
+            screen=="setup" && setupStep>1 -> showSetup(setupStep-1)
+            screen!="home" -> showHome()
+            else -> super.onBackPressed()
+        }
+    }
+    private fun showHome() {
+        clearLabels(); screen="home"
+        val root=page(title="iris",action={showSettings()})
+        val hero=ui.column().apply { gravity=Gravity.CENTER_HORIZONTAL; setPadding(0,ui.dp(10),0,0) }
+        val stage=FrameLayout(this).apply { background=ui.shape(ui.raised,180) }
+        val mascot=RobotView(this,animate=companionPreferences.animate,sizeDp=168).apply {
+            isClickable=false; contentDescription="Iris flame companion"
+        }
+        stage.addView(mascot,FrameLayout.LayoutParams(ui.dp(166),ui.dp(166),Gravity.CENTER))
+        hero.addView(stage,LinearLayout.LayoutParams(ui.dp(190),ui.dp(190)))
+        ui.add(hero,ui.text("Your everyday companion",15f,ui.muted).apply { gravity=Gravity.CENTER },10)
+        stateLabel=ui.text("Iris is off",29f,ui.ink,true).apply { gravity=Gravity.CENTER }.also { ui.add(hero,it,8) }
+        ui.add(hero,ui.text("Keep Iris available wherever you go.",14f,ui.muted).apply { gravity=Gravity.CENTER },5)
         activation=ui.button("Activate Iris",true) {
             val service=IrisService.instance
-            if(service == null) startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            if(service==null) showSetup(1)
             else AlertDialog.Builder(this).setTitle("Turn Iris off?")
                 .setMessage("This hides your companion and stops active tasks. You can activate it again anytime.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Turn off") { _,_ -> service.deactivate(); refresh() }.show()
+        }.also { ui.add(hero,it,18) }
+        ui.add(root,hero)
+        ui.add(root,ui.column().apply {
+            providerLabel=setting(this,"AI connection","","key") { configureProvider() }
+            wakeLabel=setting(this,"Voice & wake word","","mic") { configureWake() }
+            appearanceLabel=setting(this,"Appearance & position","","appearance") { configureAppearance() }
+        },16)
+        refresh()
+    }
+    private fun showSettings() {
+        clearLabels(); screen="settings"
+        val root=page(title="Settings",back=true)
+        section(root,"Assistant")
+        providerLabel=setting(root,"AI connection","","key") { configureProvider() }
+        wakeLabel=setting(root,"Voice & wake word","","mic") { configureWake() }
+        appearanceLabel=setting(root,"Appearance & position","","appearance") { configureAppearance() }
+        section(root,"Permissions & alerts")
+        setting(root,"Set up Iris","Check the permissions and activation flow","layers") { showSetup(1) }
+        setting(root,"Accessibility","Manage Iris’s screen access","access") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        notificationLabel=setting(root,"Notification access","","bell") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        bellLabel=setting(root,"Attention bell","","bell") { configureBell() }
+        section(root,"Tools & privacy")
+        setting(root,"Inspect a document","Open, preview and edit a local text copy","document") { startActivity(Intent(this,FileActivity::class.java)) }
+        setting(root,"Privacy & diagnostics","Manage saved connections and local control reports","shield") { privacy() }
+        ui.add(root,ui.text("Iris uses Android's available controls. Some apps restrict automation. Important actions need your approval.",12f,ui.muted),16)
+        refresh()
+    }
+    private fun showSetup(step: Int) {
+        clearLabels(); screen="setup"; setupStep=step.coerceIn(1,3)
+        val root=page(withNav=false,title="Set up Iris",back=true)
+        val steps=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL; setPadding(0,ui.dp(12),0,ui.dp(12)) }
+        for(i in 1..3) {
+            val circle=ui.text(i.toString(),14f,if(i<=setupStep)ui.onAccent else ui.muted,true).apply {
+                gravity=Gravity.CENTER; background=ui.shape(if(i<=setupStep)ui.accent else ui.raised,24)
+                contentDescription="Step ${i} of 3" + if(i==setupStep) ", current" else ""
+            }
+            steps.addView(circle,LinearLayout.LayoutParams(ui.dp(35),ui.dp(35)))
+            if(i<3)steps.addView(View(this).apply { setBackgroundColor(if(i<setupStep)ui.accent else ui.border) },LinearLayout.LayoutParams(0,ui.dp(2),1f))
         }
-        ui.add(hero,activation,12)
-        ui.add(hero,ui.text("Tap the floating companion to speak or type. Drag it anywhere on your screen.",13f,ui.muted).apply { gravity=Gravity.CENTER },10)
-        ui.add(root,hero,24)
-        section(root,"AI & CONNECTION")
-        providerLabel=setting(root,"Configure AI provider","") { configureProvider() }
-        section(root,"COMPANION")
-        appearanceLabel=setting(root,"Appearance & position","") { configureAppearance() }
-        wakeLabel=setting(root,"Wake phrase","") { configureWake() }
-        section(root,"PERMISSIONS & ALERTS")
-        setting(root,"Accessibility","Manage the companion's screen access") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        notificationLabel=setting(root,"Notification access","") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        bellLabel=setting(root,"Attention bell","") { configureBell() }
-        section(root,"TOOLS & SUPPORT")
-        setting(root,"Inspect a document","Open, preview and edit a local text copy") { startActivity(Intent(this,FileActivity::class.java)) }
-        setting(root,"Privacy & diagnostics","Manage connection and local control reports") { privacy() }
-        ui.add(root,ui.text("Iris works through Android's available controls. Some apps restrict automation. Important actions need your approval.",12f,ui.muted),24)
-        setContentView(ScrollView(this).apply { isFillViewport=true; addView(root); setBackgroundColor(ui.background) })
+        ui.add(root,steps)
+        if(setupStep==1) {
+            ui.add(root,ui.text("Make Iris available everywhere",29f,ui.ink,true),10)
+            ui.add(root,ui.text("Give Iris the access you choose. The floating companion uses Android’s accessibility service, not a separate overlay permission.",14f,ui.muted),10)
+            setupCompanionLabel=setting(root,"Floating companion","Enable accessibility first","layers") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            setupAccessLabel=setting(root,"Accessibility","Required","access") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            setupMicrophoneLabel=setting(root,"Microphone","Optional · Allow for voice requests","mic") {
+                if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO),822)
+                else Toast.makeText(this,"Microphone permission is already allowed",Toast.LENGTH_SHORT).show()
+            }
+            ui.add(root,ui.text("Iris can read visible screen labels and perform actions across apps when enabled. You can turn this off anytime in Settings.",13f,ui.muted),14)
+            ui.add(root,ui.button("Continue setup",true) {
+                if(IrisService.instance==null) startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                else if(IrisService.instance?.companionUnavailable()==true) Toast.makeText(this,"Companion could not appear. Review accessibility and try again.",Toast.LENGTH_LONG).show()
+                else showSetup(2)
+            },22)
+        } else if(setupStep==2) {
+            ui.add(root,ui.text("Connect your AI",29f,ui.ink,true),10)
+            ui.add(root,ui.text("Use Iris for local commands without a key, or connect an AI provider for more advanced requests.",14f,ui.muted),10)
+            setupProviderLabel=setting(root,"AI connection","Optional · Not connected","key") { configureProvider() }
+            ui.add(root,ui.button("Continue setup",true) { showSetup(3) },22)
+        } else {
+            ui.add(root,ui.text("Make Iris yours",29f,ui.ink,true),10)
+            ui.add(root,ui.text("Drag the flame anywhere on your screen. Tap it to speak or type a request.",14f,ui.muted),10)
+            val preview=RobotView(this,animate=companionPreferences.animate,sizeDp=140).apply { isClickable=false; contentDescription="Iris flame preview" }
+            root.addView(preview,LinearLayout.LayoutParams(ui.dp(140),ui.dp(140)).apply { gravity=Gravity.CENTER; topMargin=ui.dp(12) })
+            appearanceLabel=setting(root,"Appearance & position","","appearance") { configureAppearance() }
+            wakeLabel=setting(root,"Voice & wake word","","mic") { configureWake() }
+            ui.add(root,ui.button("Finish setup",true) { showHome() },22)
+        }
+        ui.add(root,ui.text("Not now",15f,ui.accent,true).apply {
+            gravity=Gravity.CENTER; minimumHeight=ui.dp(48); isClickable=true; isFocusable=true
+            background=ui.ripple(ui.background,12); setOnClickListener { showHome() }
+        },8)
         refresh()
     }
     private fun configureAppearance() {
@@ -193,6 +324,7 @@ class MainActivity : Activity() {
     }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode == 822) { refresh(); return }
         if(requestCode == 821) {
             val mic=checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
             val notification=android.os.Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
