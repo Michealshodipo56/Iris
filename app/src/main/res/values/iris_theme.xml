@@ -1,10 +1,11 @@
 <resources>
-    <style name="IrisTheme" parent="android:style/Theme.Material.NoActionBar">
+    <style name="IrisThemeBase" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#A6B4FF</item>
-        <item name="android:windowBackground">#0C101B</item>
-        <item name="android:statusBarColor">#0C101B</item>
-        <item name="android:navigationBarColor">#0C101B</item>
-        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">#4D36C8</item>
+        <item name="android:windowBackground">#F5F4F1</item>
+        <item name="android:statusBarColor">#F5F4F1</item>
+        <item name="android:navigationBarColor">#F5F4F1</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
+    <style name="IrisTheme" parent="IrisThemeBase"/>
 </resources>

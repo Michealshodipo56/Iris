@@ -22,8 +22,7 @@ class VoiceActivity : Activity() {
         val retained=lastNonConfigurationInstance as? Retained
         listening=retained?.listening ?: false
         val ui=IrisUi(this)
-        window.statusBarColor=ui.background; window.navigationBarColor=ui.background
-        window.decorView.systemUiVisibility=0
+        ui.systemBars(window)
         val panel=ui.column(24).apply { setBackgroundColor(ui.background) }
         ui.add(panel,ui.text("Talk to Iris",28f,ui.ink,true))
         ui.add(panel,ui.text("Simple commands run after recognition. Review other requests before sending.",15f,ui.muted),8)

@@ -31,11 +31,15 @@ class CompanionOverlay(private val context: Context, private val submit: (String
     }
     private var moodLabel: TextView? = null
     private var progressLabel: TextView? = null
+    private var progressSection: LinearLayout? = null
+    private var stopButton: android.view.View? = null
+    private var expandedFlame: RobotView? = null
     private val refresh = object : Runnable {
         override fun run() {
             val label = progressLabel ?: return
             val latest = progress()
             if (label.text.toString() != latest) label.text = latest
+            refreshActivity(latest)
             handler.postDelayed(this,1000L)
         }
     }
@@ -57,13 +61,13 @@ class CompanionOverlay(private val context: Context, private val submit: (String
     private fun actionButton(value: String, primary: Boolean, run: () -> Unit) =
         Button(context).apply {
             text = value; isAllCaps = false; textSize = 14f
-            setTextColor(if(primary) ui.background else ui.ink)
+            setTextColor(if(primary) ui.onAccent else ui.ink)
             background = ui.ripple(if(primary) ui.accent else ui.raised,16)
             minHeight=dp(44)
             layoutParams = LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(7) }
             setOnClickListener { run() }
         }
-    private fun present(panel: LinearLayout, focus: Boolean) {
+    private fun present(panel: LinearLayout, focus: Boolean, bottomSheet: Boolean = false) {
         val dm=context.resources.displayMetrics
         val maxHeight = (dm.heightPixels * 0.72f).toInt().coerceAtLeast(1)
         val scroll=object : android.widget.ScrollView(context) {
@@ -77,8 +81,8 @@ class CompanionOverlay(private val context: Context, private val submit: (String
             addView(panel,android.widget.FrameLayout.LayoutParams(-1,-2))
         }
         val lp=params(focus).apply {
-            gravity=if(focus) Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL else Gravity.CENTER; x=0; y=if(focus) dp(20) else 0
-            width=minOf(dp(360),(dm.widthPixels-dp(24)).coerceAtLeast(1))
+            gravity=if(focus) Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL else Gravity.CENTER; x=0; y=if(focus && !bottomSheet) dp(20) else 0
+            width=if(bottomSheet) minOf(dp(520),dm.widthPixels.coerceAtLeast(1)) else minOf(dp(360),(dm.widthPixels-dp(24)).coerceAtLeast(1))
             height=-2
             softInputMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
         }
@@ -89,8 +93,24 @@ class CompanionOverlay(private val context: Context, private val submit: (String
         mood = value
         (view as? RobotView)?.mood = value
         moodLabel?.text = moodText()
+        expandedFlame?.mood = value
+        if(progressLabel != null) refreshActivity(progress())
     }
-    private fun moodText() = mood.name.lowercase().replaceFirstChar { it.uppercase() }
+    private fun moodText() = when(mood) {
+        RobotView.Mood.IDLE -> "Ready for a request"
+        RobotView.Mood.WORKING -> "Working"
+        RobotView.Mood.WAITING -> "Your attention is needed"
+        RobotView.Mood.DONE -> "Completed"
+        RobotView.Mood.BLOCKED -> "Needs attention"
+    }
+    private fun refreshActivity(latest: String) {
+        val active = mood==RobotView.Mood.WORKING || mood==RobotView.Mood.WAITING
+        val meaningful = latest.lineSequence().any { line ->
+            line.isNotBlank() && line.trim() !in setOf("Ready","Ready for a request","No AI task")
+        }
+        progressSection?.visibility = if(active || meaningful || mood==RobotView.Mood.DONE || mood==RobotView.Mood.BLOCKED) android.view.View.VISIBLE else android.view.View.GONE
+        stopButton?.visibility = if(active || meaningful) android.view.View.VISIBLE else android.view.View.GONE
+    }
     private var view: android.view.View? = null
     private var x = (context.resources.displayMetrics.widthPixels-dp(84)).coerceAtLeast(0)
     private var y = dp(180)
@@ -101,7 +121,7 @@ class CompanionOverlay(private val context: Context, private val submit: (String
     fun hide() {
         handler.removeCallbacks(refresh)
         restorePanel=null
-        moodLabel = null; progressLabel = null
+        moodLabel = null; progressLabel = null; progressSection = null; stopButton = null; expandedFlame=null
         view?.let { runCatching { wm.removeView(it) } }; view = null
     }
     fun showIfHidden() { if(view == null) show() }
@@ -202,21 +222,30 @@ class CompanionOverlay(private val context: Context, private val submit: (String
     private fun expand() {
         hide()
         restorePanel={ expand() }
-        val panel=panel().apply { isFocusableInTouchMode=true }
+        val panel=panel().apply {
+            isFocusableInTouchMode=true
+            setPadding(dp(20),dp(9),dp(20),dp(18))
+            background=android.graphics.drawable.GradientDrawable().apply {
+                setColor(ui.surface)
+                cornerRadii=floatArrayOf(dp(25).toFloat(),dp(25).toFloat(),dp(25).toFloat(),dp(25).toFloat(),0f,0f,0f,0f)
+                setStroke(dp(1),ui.border)
+            }
+        }
+        panel.addView(android.view.View(context).apply {
+            background=ui.shape(ui.border,8)
+            importantForAccessibility=android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        },LinearLayout.LayoutParams(dp(42),dp(5)).apply { gravity=Gravity.CENTER_HORIZONTAL; bottomMargin=dp(10) })
         val header=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
-        val robot=RobotView(context,animate=false).apply { isClickable=false; mood=this@CompanionOverlay.mood }
-        header.addView(robot,LinearLayout.LayoutParams(dp(54),dp(54)))
-        val words=ui.column()
-        ui.add(words,ui.text("Iris",21f,ui.ink,true))
-        moodLabel=ui.text(moodText(),12f,ui.mint).also { ui.add(words,it) }
-        header.addView(words,LinearLayout.LayoutParams(0,-2,1f))
-        header.addView(ui.button("Close") { show() },LinearLayout.LayoutParams(dp(74),dp(48)))
+        val flame=RobotView(context,animate=preferences.animate,sizeDp=46).apply { isClickable=false; mood=this@CompanionOverlay.mood; contentDescription="Iris flame" }
+        expandedFlame=flame
+        header.addView(flame,LinearLayout.LayoutParams(dp(42),dp(48)))
+        header.addView(ui.text("Iris",20f,ui.ink,true),LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(ui.iconButton("close","Close Iris panel") { show() },LinearLayout.LayoutParams(dp(48),dp(48)))
         panel.addView(header)
-        ui.add(panel,ui.text("What can I do for you?",19f,ui.ink,true),12)
-        ui.add(panel,ui.text("Speak or type a request. For example, open an app or go back.",13f,ui.muted),4)
-        val input=ui.field("Type a request…").apply {
+        ui.add(panel,ui.text("How can I help?",24f,ui.ink,true),8)
+        val input=ui.field("Ask Iris…").apply {
             inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            minLines=2; maxLines=4
+            minLines=1; maxLines=4; minHeight=dp(50)
             filters=arrayOf(android.text.InputFilter.LengthFilter(CommandDraft.MAX_LENGTH))
             isSaveEnabled=false
             setText(draft.text)
@@ -227,29 +256,46 @@ class CompanionOverlay(private val context: Context, private val submit: (String
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
         }
-        ui.add(panel,input,14)
         val actions=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
-        actions.addView(ui.button("Speak") {
+        actions.addView(input,LinearLayout.LayoutParams(0,-2,1f))
+        actions.addView(ui.iconButton("mic","Speak to Iris") {
             show()
             startVoice()
-        },LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(8) })
-        val send=ui.button("Send",true) {
+        },LinearLayout.LayoutParams(dp(48),dp(48)).apply { marginStart=dp(6) })
+        val send=ui.iconButton("send","Send request",true) {
             draft.consume()?.let { command -> show(); submit(command) }
-        }.apply { isEnabled=draft.text.isNotBlank() }
+        }.apply { isEnabled=draft.text.isNotBlank(); alpha=if(isEnabled)1f else .45f }
+        actions.addView(send,LinearLayout.LayoutParams(dp(48),dp(48)).apply { marginStart=dp(6) })
+        ui.add(panel,actions,12)
+        val statusRow=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL; minimumHeight=dp(36) }
+        statusRow.addView(ui.icon("wave",ui.orange),LinearLayout.LayoutParams(dp(19),dp(20)).apply { marginEnd=dp(8) })
+        moodLabel=ui.text(moodText(),13f,ui.muted).also { statusRow.addView(it,LinearLayout.LayoutParams(0,-2,1f)) }
+        val clear=ui.text("Clear",13f,ui.accent,true).apply {
+            contentDescription="Clear draft"; gravity=Gravity.CENTER
+            minimumWidth=dp(48); minimumHeight=dp(48)
+            isClickable=true; isFocusable=true
+            background=ui.ripple(ui.surface,10)
+            visibility=if(draft.text.isBlank())android.view.View.GONE else android.view.View.VISIBLE
+            setOnClickListener { input.text.clear() }
+        }
+        statusRow.addView(clear)
+        ui.add(panel,statusRow,5)
         input.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?,start: Int,count: Int,after: Int) {}
-            override fun onTextChanged(s: CharSequence?,start: Int,before: Int,count: Int) { send.isEnabled=!s.isNullOrBlank() }
+            override fun onTextChanged(s: CharSequence?,start: Int,before: Int,count: Int) {
+                send.isEnabled=!s.isNullOrBlank(); send.alpha=if(send.isEnabled)1f else .45f
+                clear.visibility=if(send.isEnabled)android.view.View.VISIBLE else android.view.View.GONE
+            }
             override fun afterTextChanged(s: android.text.Editable?) {}
         })
-        actions.addView(send,LinearLayout.LayoutParams(0,-2,1f))
-        ui.add(panel,actions,8)
-        ui.add(panel,ui.button("Clear draft") { input.text.clear() },6)
-        val resultCard=ui.column(12).apply { background=ui.shape(ui.background,16) }
-        ui.add(resultCard,ui.text("ACTIVITY",11f,ui.muted,true))
-        progressLabel=ui.text(progress(),13f,ui.ink).apply { setTextIsSelectable(true) }.also { ui.add(resultCard,it,6) }
-        ui.add(panel,resultCard,14)
-        ui.add(panel,ui.button("Stop current task") { stopTask(); show() },10)
-        present(panel,true)
+        val resultCard=ui.column(10).apply { background=ui.shape(ui.background,12) }
+        progressSection=resultCard
+        ui.add(resultCard,ui.text("Activity",12f,ui.muted,true))
+        progressLabel=ui.text(progress(),13f,ui.ink).apply { setTextIsSelectable(true) }.also { ui.add(resultCard,it,4) }
+        ui.add(panel,resultCard,5)
+        stopButton=ui.button("Stop current task") { stopTask(); show() }.also { ui.add(panel,it,8) }
+        refreshActivity(progress())
+        present(panel,true,bottomSheet=true)
         panel.requestFocus()
         handler.post(refresh)
     }
